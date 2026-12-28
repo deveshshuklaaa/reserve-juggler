@@ -131,6 +131,8 @@ export function flattenBacktestMetrics(data, originalRequest = {}) {
       failed_payouts: metrics.failed_payouts ?? item.failed_payouts ?? 0,
       failed_payout_cents: metrics.unpaid_cents ?? metrics.failed_payout_cents ?? item.failed_payout_cents ?? 0,
       unpaid_cents: metrics.unpaid_cents ?? metrics.failed_payout_cents ?? item.unpaid_cents ?? 0,
+      unpaid_outstanding_cents: metrics.unpaid_outstanding_cents ?? item.unpaid_outstanding_cents ?? 0,
+      unpaid_charge_cents: metrics.unpaid_charge_cents ?? item.unpaid_charge_cents ?? 0,
       sweeps: accounting.sweeps ?? metrics.sweeps ?? item.sweeps ?? 0,
       net_benefit_cents: metrics.net_benefit_cents ?? item.net_benefit_cents ?? 0,
       inflow_cents: metrics.inflow_cents ?? item.inflow_cents ?? 0,
@@ -227,7 +229,8 @@ export function createRealApi(baseUrl = '') {
         data.time_basis = 'UNSPECIFIED';
         Object.assign(data, {realized_interest_cents:data.four_tier.tier1.realized_interest_cents,
           accrued_interest_cents:data.four_tier.tier1.accrued_interest_cents,
-          net_benefit_cents:data.four_tier.aggregates.net_financial_benefit_cents});
+          net_benefit_cents:data.four_tier.aggregates.net_financial_benefit_cents,
+          unpaid_outstanding_cents:data.four_tier.aggregates.unpaid_outstanding_cents ?? 0});
       }
       return data;
     },

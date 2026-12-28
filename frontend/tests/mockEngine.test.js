@@ -55,6 +55,21 @@ describe('deterministic mock treasury engine', () => {
     advanceEngine(run);
     expect(run.penalties).toBeGreaterThan(0); expect(run.failed_payouts).toBe(0);
   });
+  it('keeps retrying unpaid withdrawals, charges for the wait and pays them in full', () => {
+    const run = createEngine();
+    scheduleScenario(run, { scenario: 'LIQUIDITY_SHOCK', parameters: { shock_cents: 3100000000 } });
+    const first = advanceEngine(run); const owed = first.unpaid_outstanding_cents;
+    expect(owed).toBeGreaterThan(0);
+    expect(first.unpaid_charge_cents).toBe(Math.ceil(owed / 9600));
+    expect(first.net_benefit_cents).toBe(-first.borrowing_costs_cents - first.unpaid_charge_cents);
+    let requested = run.history.at(-1).requested_outflow_cents;
+    while (run.owed > 0 && run.step < run.config.duration_steps) {
+      const result = advanceEngine(run); requested += run.history.at(-1).requested_outflow_cents;
+      if (run.owed > 0) { expect(result.checking_cents).toBe(0); expect(result.decision.action).not.toBe('SWEEP'); }
+    }
+    expect(run.owed).toBe(0); expect(run.outflow_total).toBe(requested);
+    const charged = run.unpaid_charges; advanceEngine(run); expect(run.unpaid_charges).toBe(charged);
+  });
   it('preserves position terms when policy changes', () => {
     const run = createEngine(); const original = { ...run.positions[0] };
     setPolicy(run, { lock_steps: 4, vault_rate_bps: 900, allow_early_redemption: true });
@@ -90,8 +105,8 @@ describe('deterministic mock treasury engine', () => {
     expect(result.results.map((r) => r.strategy)).toEqual(['ALL_CASH', 'STATIC', 'REACTIVE', 'RESERVE_JUGGLER']);
     expect(result.results[0]).toMatchObject({ strategy: 'ALL_CASH', sweeps: 0 });
     expect(new Set(result.results.map((r) => r.inflow_cents)).size).toBe(1);
-    expect(new Set(result.results.map((r) => r.paid_outflow_cents + r.failed_payout_cents)).size).toBe(1);
+    expect(new Set(result.results.map((r) => r.paid_outflow_cents + r.unpaid_outstanding_cents)).size).toBe(1);
     expect(result.model_evaluation).toBe(null);
-    for (const r of result.results) expect(r.net_benefit_cents).toBe(r.realized_interest_cents - r.penalties_cents - r.borrowing_costs_cents);
+    for (const r of result.results) expect(r.net_benefit_cents).toBe(r.realized_interest_cents - r.penalties_cents - r.borrowing_costs_cents - r.unpaid_charge_cents);
   });
 });

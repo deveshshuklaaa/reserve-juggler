@@ -18,8 +18,9 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.services.accounting import aggregate_acquisition_price, financial_performance, market_cost_basis, open_overdrafts, repo_hourly_rates, rupees, repo_interest_cents
+from app.services.accounting import aggregate_acquisition_price, financial_performance, market_cost_basis, open_overdrafts, repo_hourly_rates, rupees, repo_interest_cents, unpaid_charge_cents, unpaid_withdrawals
 from app.services.market_execution import emergency_liquidate, execute_market_order, record_market_valuation, TradeRejected
+from app.v1_contracts import DEFAULT_UNPAID_CHARGE_BPS_PER_DAY
 from treasury_intelligence.instrument_economics import usd_to_ledger_cents, percentage_cost_cents
 
 from app.persistence.models import (
@@ -262,9 +263,25 @@ def execute_hourly_step(
                 "automatic_true_up": False,
             })
 
+    # Customers left waiting are paid before anything is invested or any loan repaid.
+    carried_over_cents, charged_before_cents = unpaid_withdrawals(session.scalar(
+        select(DbTreasuryDecision).where(
+            DbTreasuryDecision.run_id == run.id, DbTreasuryDecision.step == run.current_step)))
+    owed_paid_cents = min(carried_over_cents, cash_acc.balance_cents)
+    if owed_paid_cents > 0:
+        cash_acc.balance_cents -= owed_paid_cents
+        session.add(DbLedgerEntry(
+            id=uuid4(), run_id=run.id, step=target_step, timestamp=None,
+            entry_type="CUSTOMER_WITHDRAWAL_OUTFLOW", amount_cents=owed_paid_cents,
+            balance_before_cents=cash_acc.balance_cents + owed_paid_cents,
+            balance_after_cents=cash_acc.balance_cents,
+            reference_id=f"FLOW-OUT-OWED-{target_step}",
+            source_type=run.source_type, dataset_id=run.dataset_id,
+            source_observation_timestamp=observation.timestamp, event_at=observation.timestamp))
+
     # Contractual settlements due at T are known opening liquidity. Refresh the
     # canonical snapshot after settlement so matured claims cannot be counted twice.
-    if orders_executed:
+    if orders_executed or owed_paid_cents:
         session.flush()
         (portfolio, cash_acc, db_repos, db_bonds, db_equities, db_overdrafts,
          published_observation) = hydrate_decision_portfolio(
@@ -548,7 +565,9 @@ def execute_hourly_step(
     deposits_cents = int(round(observation.deposits_usd * 100))
     withdrawals_cents = int(round(observation.withdrawals_usd * 100))
     inflow_cents = int(Decimal(deposits_cents) * inflow_multiplier)
-    outflow_cents = int(Decimal(withdrawals_cents) * outflow_multiplier) + extra_outflow_cents
+    new_request_cents = int(Decimal(withdrawals_cents) * outflow_multiplier) + extra_outflow_cents
+    # Due now: this hour's requests plus whatever customers are still waiting for.
+    outflow_cents = new_request_cents + carried_over_cents - owed_paid_cents
 
     # Customer Inflow
     if inflow_cents > 0:
@@ -925,13 +944,21 @@ def execute_hourly_step(
     paid_outflow_cents = sum(session.scalars(select(DbLedgerEntry.amount_cents).where(
         DbLedgerEntry.run_id == run.id, DbLedgerEntry.step == target_step,
         DbLedgerEntry.entry_type == "CUSTOMER_WITHDRAWAL_OUTFLOW")))
-    unpaid_outflow_cents = outflow_cents - paid_outflow_cents
+    total_due_cents = new_request_cents + carried_over_cents
+    unpaid_outflow_cents = total_due_cents - paid_outflow_cents
+    unpaid_charge = unpaid_charge_cents(unpaid_outflow_cents, policy_dict.get(
+        "unpaid_charge_bps_per_day", DEFAULT_UNPAID_CHARGE_BPS_PER_DAY))
+    unpaid_charge_total = charged_before_cents + unpaid_charge
+    if carried_over_cents:
+        decision_explanations.append(
+            f"Paid {rupees(min(carried_over_cents, paid_outflow_cents))} of {rupees(carried_over_cents)} "
+            "owed to customers from earlier hours.")
     if unpaid_outflow_cents:
         executed_decision = False
         action_decision = "LIQUIDITY_WARNING"
         decision_explanations.append(
             f"{rupees(unpaid_outflow_cents)} remain unpaid; overdraft disabled or principal cap exhausted. "
-            "No unfunded payout leg was executed; unpaid requests are not automatically retried.")
+            f"They are paid first as soon as cash arrives; {rupees(unpaid_charge)} charged against the result this hour.")
 
     # 6. Mark to Market & Valuations
     # Re-query after fills: opening hydration must not hide newly acquired lots.
@@ -999,6 +1026,8 @@ def execute_hourly_step(
     gross_assets = cash_acc.balance_cents + tier1_principal + tier1_accrued + tier2_mkt_val + tier3_mkt_val
     net_value = gross_assets - total_liabilities
     realized_returns, net_benefit = financial_performance(session, run, net_value)
+    # A charge against the result only: no cash leaves and no bank is owed.
+    net_benefit -= unpaid_charge_total
 
     # Haircut and slippage
     tier2_haircut_pct = closing_observation.tier2_bond_liquidation_haircut_pct if closing_observation else Decimal("2")
@@ -1064,7 +1093,7 @@ def execute_hourly_step(
         },
         "strategy": active_strategy,
         "opening_checking_cents": opening_cash_cents,
-        "execution_order": "contractual_settlements,opening_orders,customer_flows,financing,closing_valuation",
+        "execution_order": "contractual_settlements,owed_withdrawals,opening_orders,customer_flows,financing,closing_valuation",
         "reserve_check": {
             "required_reserve_cents": req_reserve,
             "closing_cash_cents": cash_acc.balance_cents,
@@ -1086,8 +1115,10 @@ def execute_hourly_step(
     details["payout"] = {
         "receipt_version": "runtime-execution-v1", "run_id": str(run.id), "step": target_step,
         "recommendation_reference": None, "source_observation_timestamp": observation.timestamp.isoformat(),
-        "requested_amount_cents": outflow_cents, "executed_amount_cents": paid_outflow_cents,
+        "requested_amount_cents": total_due_cents, "executed_amount_cents": paid_outflow_cents,
+        "new_request_cents": new_request_cents, "carried_over_cents": carried_over_cents,
         "unpaid_amount_cents": unpaid_outflow_cents,
+        "unpaid_charge_cents": unpaid_charge, "unpaid_charge_total_cents": unpaid_charge_total,
         "status": "EXECUTED" if not unpaid_outflow_cents else ("PARTIALLY_EXECUTED" if paid_outflow_cents else "FAILED"),
         "settlement_status": "PAID" if not unpaid_outflow_cents else ("PARTIALLY_PAID" if paid_outflow_cents else "UNPAID"),
         "reason": ("All requested funds settled" if not unpaid_outflow_cents else
@@ -1098,7 +1129,7 @@ def execute_hourly_step(
         "remaining_financial_liability_cents": total_liabilities,
         "ledger_entry_ids": [str(e.id) for e in payout_ledgers],
         "overdraft_ledger_entry_ids": [str(e.id) for e in draw_ledgers],
-        "automatic_retry": False,
+        "automatic_retry": True,
     }
     # Freeze per-hour financing receipts so later repayment cannot rewrite history.
     loan_states = {loan.id: loan for loan in active_ods}
@@ -1133,7 +1164,7 @@ def execute_hourly_step(
         required_reserve_cents=req_reserve,
         available_liquidity_cents=cash_acc.balance_cents,
         expected_inflow_cents=inflow_cents,
-        expected_outflow_cents=outflow_cents,
+        expected_outflow_cents=new_request_cents,
         uncertainty_cents=forecasts[0].supplied_uncertainty_buffer_cents if forecasts else 0,
     )
     session.add(db_decision)
@@ -1234,6 +1265,8 @@ def execute_hourly_step(
             "total_realized_returns_cents": realized_returns,
             "total_unrealized_returns_cents": tier1_accrued + tier2_unrealized + tier3_unrealized,
             "net_financial_benefit_cents": net_benefit,
+            "unpaid_outstanding_cents": unpaid_outflow_cents,
+            "unpaid_charge_cents": unpaid_charge_total,
             "checking_cents": cash_acc.balance_cents,
             "required_reserve_cents": req_reserve,
             "deployable_surplus_cents": deployable_surplus_cents,

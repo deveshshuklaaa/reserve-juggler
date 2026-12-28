@@ -201,20 +201,23 @@ def main():
                     LedgerEntry.run_id == run.id).order_by(LedgerEntry.step, LedgerEntry.id)))
                 paid = sum(r.amount_cents for r in ledgers if r.entry_type == "CUSTOMER_WITHDRAWAL_OUTFLOW")
                 inflows = sum(r.amount_cents for r in ledgers if r.entry_type == "CUSTOMER_DEPOSIT_INFLOW")
-                unpaid = sum(d.decision_details_json["payout"]["unpaid_amount_cents"] for d in ds)
+                # Unpaid requests carry over, so only the closing balance is still owed.
+                unpaid = ds[-1].decision_details_json["payout"]["unpaid_amount_cents"]
+                charged = ds[-1].decision_details_json["payout"]["unpaid_charge_total_cents"]
                 failed = sum(d.decision_details_json["payout"]["unpaid_amount_cents"] > 0 for d in ds)
-                requested = sum(d.decision_details_json["payout"]["requested_amount_cents"] for d in ds)
+                requested = sum(d.decision_details_json["payout"]["new_request_cents"] for d in ds)
                 assert len(ds) == run.current_step == 168
                 assert requested == withdrawals == paid + unpaid
                 assert inflows == deposits
-                assert failed == result.failed_payouts and unpaid == result.unpaid_payouts_cents
+                assert failed == result.failed_payouts and unpaid == result.unpaid_outstanding_cents
+                assert charged == result.unpaid_charge_cents
                 assert persisted_report["accounting"] == result.model_dump(mode="json", exclude={"strategy", "run_id", "history"})
                 value = session.scalar(select(PortfolioValuation).where(
                     PortfolioValuation.run_id == run.id).order_by(PortfolioValuation.valued_at.desc()).limit(1))
                 cash = session.scalar(select(CashAccount).where(CashAccount.run_id == run.id))
                 assert value.net_portfolio_value_cents == value.total_portfolio_value_cents-value.liabilities_cents
                 assert cash.balance_cents == value.tier0_cash_cents
-                assert value.net_portfolio_value_cents-run.initial_cash_cents-inflows+paid == result.net_benefit_cents
+                assert value.net_portfolio_value_cents-run.initial_cash_cents-inflows+paid-charged == result.net_benefit_cents
                 count_models = (LedgerEntry, TreasuryDecision, InvestmentMovement, OverdraftMovement,
                                 RepoPosition, BondPosition, EquityPosition, PortfolioValuation)
                 counts = {model.__name__: session.scalar(select(func.count()).select_from(model).where(

@@ -127,7 +127,7 @@ def summarize_receipts(initial: EngineState, receipts) -> AccountingMetrics:
         "realized_interest_cents", "realized_market_pnl_cents", "contractual_penalties_cents",
         "liquidation_losses_cents", "transaction_costs_cents", "borrowing_costs_cents",
         "customer_cash_delta_cents", "reserve_breaches", "emergency_events", "failed_payouts",
-        "unpaid_payouts_cents", "sweeps")}
+        "unpaid_payouts_cents", "unpaid_charge_cents", "sweeps")}
     history, seen = [], set()
     invested_total = 0
     previous = initial
@@ -152,9 +152,11 @@ def summarize_receipts(initial: EngineState, receipts) -> AccountingMetrics:
         average_invested_cents=rounded_mean(invested_total, len(history)),
         penalties_cents=sums["contractual_penalties_cents"]+sums["liquidation_losses_cents"],
         borrowing_outstanding_cents=previous.borrowing_outstanding_cents,
+        unpaid_outstanding_cents=previous.unpaid_outstanding_cents,
         unpaid_borrowing_costs_cents=previous.unpaid_borrowing_costs_cents,
         accrued_interest_cents=previous.accrued_interest_cents-initial.accrued_interest_cents,
         unrealized_market_pnl_cents=previous.unrealized_market_pnl_cents-initial.unrealized_market_pnl_cents,
         ending_net_asset_value_cents=previous.net_asset_value_cents,
-        net_benefit_cents=previous.net_asset_value_cents-initial.net_asset_value_cents-sums["customer_cash_delta_cents"],
+        net_benefit_cents=previous.net_asset_value_cents-initial.net_asset_value_cents-sums["customer_cash_delta_cents"]
+            -sums["unpaid_charge_cents"],
         history=tuple(history))

@@ -1,5 +1,5 @@
 import { cents } from '../utils/format';
-import { DEFAULT_POLICY, DEFAULT_RUN, OVERDRAFT_APR_BPS, SCENARIOS, STEPS_PER_YEAR, STRATEGIES } from './constants';
+import { DEFAULT_POLICY, DEFAULT_RUN, OVERDRAFT_APR_BPS, SCENARIOS, STEPS_PER_DAY, STEPS_PER_YEAR, STRATEGIES, UNPAID_CHARGE_BPS_PER_DAY } from './constants';
 import { createFourTierPortfolio, createTier0Cash, createTier1Repo, createTier2Bonds, createTier3Equities, createOverdraft } from '../models/fourTier';
 
 // An isolated frontend development ledger, never an authority in real API mode.
@@ -18,6 +18,7 @@ function randomAt(seed, step) {
 }
 const bpsOf = (value, bps) => Number(BigInt(value) * BigInt(bps) / 10000n);
 const STEP_MS = 15 * 60000;
+const netBenefit = (run) => run.yield - run.penalties - run.borrowing_costs - run.unpaid_charges;
 
 // Revalidate the data at the execution boundary. File preview metadata is never
 // trusted to determine money, timestamps, or the length of a mock simulation.
@@ -87,7 +88,7 @@ export function createEngine(input = {}, id = 'mock-run-1', strategy = 'RESERVE_
   const run = { id, config, strategy, policy, step: 0, checking: config.initial_checking_cents,
     positions: [], transactions: [], decisions: [], history: [], events: [], delayed: [],
     borrowed: 0, yield: 0, penalties: 0, borrowing_costs: 0, failed_payouts: 0,
-    failed_amount: 0, reserve_breaches: 0, sweeps: 0, emergency_events: 0, alerts: [],
+    failed_amount: 0, owed: 0, unpaid_charges: 0, reserve_breaches: 0, sweeps: 0, emergency_events: 0, alerts: [],
     inflow_total: 0, outflow_total: 0, decision: null };
   if (config.cashflow_input) run.cashflows_by_step = new Map(config.cashflow_input.rows.map((row) => [
     (Date.parse(row.timestamp) - Date.parse(config.start_time)) / STEP_MS, row,
@@ -142,7 +143,7 @@ function historyPoint(run, inflow, outflow, requestedOutflow = outflow) {
     required_reserve_cents: reserveFor(run), vault_cents: totals.locked + totals.redeemable,
     inflow_cents: inflow, outflow_cents: outflow, requested_outflow_cents: requestedOutflow, net_flow_cents: inflow - outflow,
     realized_interest_cents: run.yield, borrowing_cents: run.borrowed,
-    net_benefit_cents: run.yield - run.penalties - run.borrowing_costs };
+    net_benefit_cents: netBenefit(run) };
 }
 
 export function scheduleScenario(run, input) {
@@ -215,10 +216,12 @@ export function advanceEngine(run, expectedStep = run.step, includeSnapshot = tr
   }
   const inflow = deposit + settlement; const requestedOutflow = withdrawal + shock;
   run.checking += inflow;
+  // Customers left waiting are paid with this step's payouts, before anything else.
+  const due = requestedOutflow + run.owed;
   // Same funding order as the engine: cash, then the overdraft up to its limit,
   // then breaking locked positions that allow it.
-  if (run.checking < requestedOutflow) {
-    const borrowed = Math.min(requestedOutflow - run.checking, Math.max(0, 1000000000 - run.borrowed));
+  if (run.checking < due) {
+    const borrowed = Math.min(due - run.checking, Math.max(0, 1000000000 - run.borrowed));
     if (borrowed > 0) {
       run.borrowed += borrowed; run.checking += borrowed; run.emergency_events += 1;
       run.alerts.push({ severity: 'WARNING', message: 'The overdraft was used to fund customer payouts.' });
@@ -226,19 +229,21 @@ export function advanceEngine(run, expectedStep = run.step, includeSnapshot = tr
   }
   let redeemed = 0; let penalty = 0;
   for (const position of run.positions) {
-    if (run.checking >= requestedOutflow) break;
+    if (run.checking >= due) break;
     if (!position.principal_cents || !position.early_redemption_allowed) continue;
     const principal = position.principal_cents;
     const fee = bpsOf(principal, position.penalty_bps);
     run.checking += principal - fee; redeemed += principal; penalty += fee;
     position.principal_cents = 0; position.accrued_cents = 0; position.remainder = 0n;
   }
-  const paid = Math.min(run.checking, requestedOutflow);
+  const paid = Math.min(run.checking, due);
   run.checking -= paid;
-  const unpaid = requestedOutflow - paid;
-  if (unpaid > 0) {
-    run.failed_payouts += 1; run.failed_amount += unpaid;
-    run.alerts.push({ severity: 'CRITICAL', message: 'A customer payout could not be fully funded.' });
+  run.owed = due - paid;
+  if (run.owed > 0) {
+    // The oldest requests are paid first, so only new ones can become newly unpaid.
+    run.failed_payouts += 1; run.failed_amount += Math.min(run.owed, requestedOutflow);
+    run.unpaid_charges += Math.ceil(run.owed * UNPAID_CHARGE_BPS_PER_DAY / 10000 / STEPS_PER_DAY);
+    run.alerts.push({ severity: 'CRITICAL', message: 'Customers are still owed money. They are paid first as soon as cash arrives.' });
   }
   run.inflow_total += inflow; run.outflow_total += paid;
   // Interest accrues at the overdraft rate, then spare cash repays the loan.
@@ -293,8 +298,9 @@ export function snapshot(run) {
     accrued_interest_cents: totals.accrued, required_reserve_cents: reserve,
     deployable_surplus_cents: run.checking - reserve >= run.policy.min_sweep_cents ? Math.max(0, run.checking - reserve) : 0,
     realized_interest_cents: run.yield, penalties_cents: run.penalties, borrowing_costs_cents: run.borrowing_costs,
-    borrowing_outstanding_cents: run.borrowed, net_benefit_cents: run.yield - run.penalties - run.borrowing_costs,
+    borrowing_outstanding_cents: run.borrowed, net_benefit_cents: netBenefit(run),
     reserve_breaches: run.reserve_breaches, failed_payouts: run.failed_payouts,
+    unpaid_outstanding_cents: run.owed, unpaid_charge_cents: run.unpaid_charges,
     policy: clone(run.policy), decision: clone(run.decision), alerts: clone(run.alerts),
     forecast: { horizon_minutes: 1440, peak_shortfall_cents: basis.peak, uncertainty_buffer_cents: basis.uncertainty,
       operational_buffer_cents: run.policy.operational_buffer_cents, model_version: 'mock-observed-baseline-v1', method: 'Observed moving average', risk_percentile: run.policy.risk_percentile, risk_method: 'BUFFER_BASELINE' },
@@ -356,7 +362,8 @@ export function report(run) {
     duration_steps: run.step, realized_interest_cents: run.yield, average_checking_cents: average,
     penalties_cents: run.penalties, borrowing_costs_cents: run.borrowing_costs, borrowing_outstanding_cents: run.borrowed,
     reserve_breaches: run.reserve_breaches, emergency_events: run.emergency_events, failed_payouts: run.failed_payouts,
-    failed_payout_cents: run.failed_amount, sweeps: run.sweeps, net_benefit_cents: run.yield - run.penalties - run.borrowing_costs,
+    failed_payout_cents: run.failed_amount, unpaid_outstanding_cents: run.owed,
+    unpaid_charge_cents: run.unpaid_charges, sweeps: run.sweeps, net_benefit_cents: netBenefit(run),
     inflow_cents: run.inflow_total, paid_outflow_cents: run.outflow_total };
 }
 

@@ -114,6 +114,8 @@ class PayoutReceipt(Contract):
     ledger_entry_ids: tuple[str, ...]
     overdraft_ledger_entry_ids: tuple[str, ...]
     automatic_retry: bool = False
+    carried_over_cents: Cash = 0  # part of amount_due left unpaid by earlier hours
+    unpaid_charge_cents: Cash = 0
 
 
 class FinancingReceipt(Contract):
@@ -190,6 +192,8 @@ class ExecutionReceiptAdapter:
             ledger_entry_ids=tuple(payout_raw.get("ledger_entry_ids", [])),
             overdraft_ledger_entry_ids=tuple(payout_raw.get("overdraft_ledger_entry_ids", [])),
             automatic_retry=payout_raw.get("automatic_retry", False),
+            carried_over_cents=payout_raw.get("carried_over_cents", 0),
+            unpaid_charge_cents=payout_raw.get("unpaid_charge_cents", 0),
         )
 
         # 2. Executed orders (Purchases, Partial Sales, Sweeps, Liquidations)

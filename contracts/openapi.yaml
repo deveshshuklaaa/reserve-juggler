@@ -1,7 +1,8 @@
 openapi: 3.1.0
 info:
   title: Reserve Juggler API
-  description: Treasury decision engine for idle cash. Amounts are Indian rupees in integer paise.
+  description: Treasury decision engine for idle cash. Amounts are Indian rupees in
+    integer paise.
   version: 1.0.0
 paths:
   /health:
@@ -776,6 +777,16 @@ components:
           maximum: 9007199254740991.0
           minimum: 0.0
           title: Unpaid Payouts Cents
+        unpaid_outstanding_cents:
+          type: integer
+          maximum: 9007199254740991.0
+          minimum: 0.0
+          title: Unpaid Outstanding Cents
+        unpaid_charge_cents:
+          type: integer
+          maximum: 9007199254740991.0
+          minimum: 0.0
+          title: Unpaid Charge Cents
         sweeps:
           type: integer
           maximum: 9007199254740991.0
@@ -847,6 +858,8 @@ components:
       - emergency_events
       - failed_payouts
       - unpaid_payouts_cents
+      - unpaid_outstanding_cents
+      - unpaid_charge_cents
       - sweeps
       - net_benefit_cents
       - contractual_penalties_cents
@@ -905,6 +918,18 @@ components:
         net_financial_benefit_cents:
           type: integer
           title: Net Financial Benefit Cents
+        unpaid_outstanding_cents:
+          type: integer
+          maximum: 9.223372036854776e+18
+          minimum: 0.0
+          title: Unpaid Outstanding Cents
+          default: 0
+        unpaid_charge_cents:
+          type: integer
+          maximum: 9.223372036854776e+18
+          minimum: 0.0
+          title: Unpaid Charge Cents
+          default: 0
         checking_cents:
           type: integer
           maximum: 9.223372036854776e+18
@@ -1402,6 +1427,16 @@ components:
           maximum: 9007199254740991.0
           minimum: 0.0
           title: Unpaid Cents
+        unpaid_outstanding_cents:
+          type: integer
+          maximum: 9007199254740991.0
+          minimum: 0.0
+          title: Unpaid Outstanding Cents
+        unpaid_charge_cents:
+          type: integer
+          maximum: 9007199254740991.0
+          minimum: 0.0
+          title: Unpaid Charge Cents
         net_benefit_cents:
           type: integer
           maximum: 9007199254740991.0
@@ -1420,6 +1455,8 @@ components:
       - reserve_breaches
       - failed_payouts
       - unpaid_cents
+      - unpaid_outstanding_cents
+      - unpaid_charge_cents
       - net_benefit_cents
       title: FrontendFinancialMetrics
     HealthStatus:
@@ -1583,6 +1620,13 @@ components:
             minimum: 0.0
           - type: 'null'
           title: Publication Delay Seconds
+        unpaid_charge_bps_per_day:
+          anyOf:
+          - type: integer
+            maximum: 10000.0
+            minimum: 0.0
+          - type: 'null'
+          title: Unpaid Charge Bps Per Day
       additionalProperties: false
       type: object
       title: PolicyPatch
@@ -2340,6 +2384,12 @@ components:
           minimum: 0.0
           title: Publication Delay Seconds
           default: 0
+        unpaid_charge_bps_per_day:
+          type: integer
+          maximum: 10000.0
+          minimum: 0.0
+          title: Unpaid Charge Bps Per Day
+          default: 100
       additionalProperties: false
       type: object
       title: TreasuryPolicy
