@@ -10,7 +10,9 @@ import { StartState } from './TreasuryDashboard';
 import StressMatrix from '../components/StressMatrix';
 
 function PolicyControls() {
-  const { snapshot, updatePolicy, busy, playing } = useSimulation();
+  const { snapshot, updatePolicy, busy, playing, mode } = useSimulation();
+  // The live engine takes its rates, lock times and exit costs from the market data.
+  const live = mode === 'real';
   const [policy, setPolicy] = useState({ ...snapshot.policy });
   const [error, setError] = useState('');
   const set = (key, value) => setPolicy((current) => ({ ...current, [key]: value }));
@@ -21,15 +23,15 @@ function PolicyControls() {
   if (!snapshot.policy) return <Panel title="Reserve policy"><Empty title="Policy controls unavailable" detail="This backend snapshot does not advertise a supported policy schema." /></Panel>;
   return <Panel title="Reserve policy" subtitle="Apply changes explicitly; original vault terms remain fixed." action={<ShieldCheck size={18} className="muted" />}>
     <form onSubmit={submit} className="policy-form">
-      <div className="form-grid"><Field label="Risk percentile"><select value={policy.risk_percentile} onChange={(e) => set('risk_percentile', Number(e.target.value))}>{[90, 95, 99].map((value) => <option key={value} value={value}>{value}%</option>)}</select></Field>
+      <div className="form-grid">{!live && <Field label="Risk percentile"><select value={policy.risk_percentile} onChange={(e) => set('risk_percentile', Number(e.target.value))}>{[90, 95, 99].map((value) => <option key={value} value={value}>{value}%</option>)}</select></Field>}
       <Field label="Safety buffer (₹)"><input type="number" min="0" max="50000000" step="0.01" required value={policy.operational_buffer_cents / 100} onChange={(e) => set('operational_buffer_cents', Math.round(Number(e.target.value) * 100))} /></Field>
       <Field label="Minimum sweep (₹)"><input type="number" min="0" max="50000000" step="0.01" required value={policy.min_sweep_cents / 100} onChange={(e) => set('min_sweep_cents', Math.round(Number(e.target.value) * 100))} /></Field>
-      <Field label="Vault annual rate (bps)" hint={`Currently ${rate(snapshot.policy?.vault_rate_bps)}`}><input type="number" min="0" max="2000" step="1" required value={policy.vault_rate_bps} onChange={(e) => set('vault_rate_bps', Number(e.target.value))} /></Field>
+      {!live && <><Field label="Vault annual rate (bps)" hint={`Currently ${rate(snapshot.policy?.vault_rate_bps)}`}><input type="number" min="0" max="2000" step="1" required value={policy.vault_rate_bps} onChange={(e) => set('vault_rate_bps', Number(e.target.value))} /></Field>
       <Field label="Lock duration (steps)"><input type="number" min="1" max="384" step="1" required value={policy.lock_steps} onChange={(e) => set('lock_steps', Number(e.target.value))} /></Field>
-      <Field label="Early exit penalty (bps)"><input type="number" min="0" max="2000" step="1" required value={policy.early_redemption_penalty_bps} onChange={(e) => set('early_redemption_penalty_bps', Number(e.target.value))} /></Field></div>
-      <label className="check-field"><input type="checkbox" checked={policy.allow_early_redemption} onChange={(e) => set('allow_early_redemption', e.target.checked)} /><span>Allow early redemption for new vault positions</span></label>
+      <Field label="Early exit penalty (bps)"><input type="number" min="0" max="2000" step="1" required value={policy.early_redemption_penalty_bps} onChange={(e) => set('early_redemption_penalty_bps', Number(e.target.value))} /></Field></>}</div>
+      <label className="check-field"><input type="checkbox" checked={policy.allow_early_redemption} onChange={(e) => set('allow_early_redemption', e.target.checked)} /><span>{live ? 'Allow overnight lending to be ended early, for a fee, when cash runs out' : 'Allow early redemption for new vault positions'}</span></label>
       {error && <Alert tone="danger">{error}</Alert>}
-      <div className="form-footer"><span>Active confidence: {snapshot.policy?.risk_percentile}%</span><Button type="submit" disabled={busy || playing || !snapshot.policy}>Apply policy <Check size={14} /></Button></div>
+      <div className="form-footer"><span>{live ? `Active buffer: ${money(snapshot.policy.operational_buffer_cents)}` : `Active confidence: ${snapshot.policy?.risk_percentile}%`}</span><Button type="submit" disabled={busy || playing || !snapshot.policy}>Apply policy <Check size={14} /></Button></div>
     </form>
   </Panel>;
 }

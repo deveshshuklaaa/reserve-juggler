@@ -27,49 +27,25 @@ export function normalizeStrategyToFrontend(name) {
   return map[name] || name;
 }
 
+// The screens and the backend use different names for the same two settings.
 export function normalizePolicy(policy = {}) {
   const p = { ...policy };
-  if (p.operational_buffer_cents == null && p.base_buffer_cents != null) {
-    p.operational_buffer_cents = p.base_buffer_cents;
-  }
-  if (p.minimum_sweep_cents == null && p.min_transfer_cents != null) {
-    p.minimum_sweep_cents = p.min_transfer_cents;
-  }
-  if (p.early_redemption_penalty_bps == null && p.early_break_fee_bps != null) {
-    p.early_redemption_penalty_bps = p.early_break_fee_bps;
-  }
+  if (p.minimum_sweep_cents != null) p.min_sweep_cents = p.minimum_sweep_cents;
+  if (p.early_redemption_allowed != null) p.allow_early_redemption = p.early_redemption_allowed;
   if (p.risk_percentile != null && p.risk_percentile <= 1) {
     p.risk_percentile = Math.round(p.risk_percentile * 100);
   }
   return p;
 }
 
+// Sends only the settings the live engine uses. The backend rejects unknown names.
 export function serializePolicy(policy = {}) {
   const out = {};
-  if (policy.operational_buffer_cents != null) {
-    out.operational_buffer_cents = policy.operational_buffer_cents;
-    out.base_buffer_cents = policy.operational_buffer_cents;
-  }
-  if (policy.minimum_sweep_cents != null) {
-    out.minimum_sweep_cents = policy.minimum_sweep_cents;
-    out.min_transfer_cents = policy.minimum_sweep_cents;
-  }
-  if (policy.early_redemption_penalty_bps != null) {
-    out.early_redemption_penalty_bps = policy.early_redemption_penalty_bps;
-    out.early_break_fee_bps = policy.early_redemption_penalty_bps;
-  }
-  if (policy.early_redemption_allowed != null) {
-    out.early_redemption_allowed = Boolean(policy.early_redemption_allowed);
-    out.allow_early_repo_redemption = Boolean(policy.early_redemption_allowed);
-  }
-  if (policy.strategy) {
-    out.strategy = normalizeStrategyToBackend(policy.strategy);
-  }
-  if (policy.risk_percentile != null) {
-    out.risk_percentile = policy.risk_percentile > 1
-      ? Number((policy.risk_percentile / 100).toFixed(4))
-      : policy.risk_percentile;
-  }
+  const sweep = policy.min_sweep_cents ?? policy.minimum_sweep_cents;
+  const early = policy.allow_early_redemption ?? policy.early_redemption_allowed;
+  if (policy.operational_buffer_cents != null) out.operational_buffer_cents = policy.operational_buffer_cents;
+  if (sweep != null) out.minimum_sweep_cents = sweep;
+  if (early != null) out.early_redemption_allowed = Boolean(early);
   return out;
 }
 

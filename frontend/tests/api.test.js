@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { requestJson } from '../src/api/http';
-import { createRealApi, flattenBacktestMetrics, flattenPerformanceReport } from '../src/api/treasuryApi';
+import { createRealApi, flattenBacktestMetrics, flattenPerformanceReport, normalizePolicy, serializePolicy } from '../src/api/treasuryApi';
 import { createMockApi } from '../src/api/mockTreasuryApi';
 import { validateSnapshot, validateItems, validateForecast } from '../src/api/validation';
 import { createEngine, snapshot } from '../src/mocks/mockEngine';
@@ -88,5 +88,15 @@ describe('API boundary', () => {
     await api.updatePolicy(run_id, { risk_percentile: 99 });
     expect((await api.getSnapshot(run_id)).policy.risk_percentile).toBe(99);
     expect((await api.getForecast(run_id, 60)).points).toHaveLength(4);
+  });
+});
+
+describe('live policy settings', () => {
+  it('sends only names the backend accepts, and reads its names back', () => {
+    const live = normalizePolicy({ risk_percentile: 0.95, operational_buffer_cents: 5, minimum_sweep_cents: 7,
+      early_redemption_allowed: false, vault_yield_bps: 500 });
+    expect(live).toMatchObject({ risk_percentile: 95, min_sweep_cents: 7, allow_early_redemption: false });
+    expect(serializePolicy({ ...live, min_sweep_cents: 9, allow_early_redemption: true })).toEqual({
+      operational_buffer_cents: 5, minimum_sweep_cents: 9, early_redemption_allowed: true });
   });
 });
