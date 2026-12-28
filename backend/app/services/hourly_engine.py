@@ -52,6 +52,7 @@ from app.services.treasury_adapter import (
     hydrate_portfolio_state,
     hydrate_decision_portfolio,
     price_overnight_reserve,
+    published_flow_history,
     recommend_four_tier_allocation_decision,
 )
 
@@ -284,15 +285,9 @@ def execute_hourly_step(
         strategy_rationale = f"STATIC strategy: fixed buffer of {rupees(req_reserve)}."
     elif active_strategy == STRATEGY_REACTIVE:
         trailing_start = cutoff - timedelta(hours=24)
-        recent_obs = list(
-            session.scalars(
-                select(DbOrganizerObservation).where(
-                    DbOrganizerObservation.dataset_id == run.dataset_id,
-                    DbOrganizerObservation.timestamp <= cutoff,
-                    DbOrganizerObservation.timestamp >= trailing_start,
-                )
-            ).all()
-        )
+        recent_obs = [row for row in published_flow_history(
+            session, run.dataset_id, observation.timestamp, publication_delay_seconds, run)[-25:]
+            if row.timestamp >= trailing_start]
         max_withdrawal = max(
             [int(round(o.withdrawals_usd * 100)) for o in recent_obs],
             default=0,
@@ -307,11 +302,11 @@ def execute_hourly_step(
     else:
         forecasts = get_hourly_forecasts_from_db(
             session, run.dataset_id, observation.timestamp, horizon_hours=15,
-            publication_delay_seconds=publication_delay_seconds,
+            publication_delay_seconds=publication_delay_seconds, run=run,
         )
         priced_reserve = price_overnight_reserve(
             session, run.dataset_id, portfolio, policy_obj, published_observation,
-            publication_delay_seconds=publication_delay_seconds,
+            publication_delay_seconds=publication_delay_seconds, run=run,
         )
         opt_result = recommend_four_tier_allocation_decision(
             portfolio,
@@ -324,7 +319,10 @@ def execute_hourly_step(
             priced_reserve=priced_reserve,
         )
         calibration_reference = CALIBRATION_REFERENCE if priced_reserve else FALLBACK_CALIBRATION
-        req_reserve = opt_result.decision.targets.tier0_target_cents
+        # Outside the sweep hour nothing can be invested, so the target is simply all the
+        # cash. It limits today's trades; the reserve is what cash is judged against.
+        cash_target = opt_result.decision.targets.tier0_target_cents
+        req_reserve = opt_result.decision.reserve.required_reserve_cents
         strategy_rationale = (
             f"RESERVE_JUGGLER: dynamic required reserve {rupees(req_reserve)}. "
             f"RESERVE_JUGGLER: canonical optimizer recommended reserve {rupees(req_reserve)}. "
@@ -337,7 +335,7 @@ def execute_hourly_step(
             if order.action in {"BUY_BONDS", "SELL_BONDS", "BUY_EQUITIES", "SELL_EQUITIES"}:
                 try:
                     fill = execute_market_order(session, run, cash_acc, order, observation,
-                        target_step, minimum_cash_cents=req_reserve,
+                        target_step, minimum_cash_cents=cash_target,
                         publication_delay_seconds=publication_delay_seconds)
                     fill["position_id"] = str(fill["position_id"])
                     orders_executed.append(fill)
@@ -364,7 +362,7 @@ def execute_hourly_step(
                         "status": "REJECTED", "reason": "Repo requires the contractual window and a supported published rate"})
                     executed_decision = False
                     continue
-                sweep_cents = min(order.amount_cents, max(0, cash_acc.balance_cents - req_reserve))
+                sweep_cents = min(order.amount_cents, max(0, cash_acc.balance_cents - cash_target))
                 if sweep_cents > 0:
                     pre_sweep = cash_acc.balance_cents
                     cash_acc.balance_cents -= sweep_cents
@@ -1130,7 +1128,7 @@ def execute_hourly_step(
         source_type=run.source_type,
         dataset_id=run.dataset_id,
         source_observation_timestamp=observation.timestamp,
-        tier0_target_cents=req_reserve,
+        tier0_target_cents=cash_target if active_strategy == STRATEGY_RESERVE_JUGGLER else req_reserve,
         required_reserve_cents=req_reserve,
         available_liquidity_cents=cash_acc.balance_cents,
         expected_inflow_cents=inflow_cents,

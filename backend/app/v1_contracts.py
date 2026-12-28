@@ -426,8 +426,21 @@ class SimulationSnapshot(ContractModel):
 # Collections & Enveloped Responses
 # ---------------------------------------------------------
 
+class RunHistoryPoint(ContractModel):
+    """The position at the end of one simulated hour; step 0 is the opening position."""
+    step: Step
+    timestamp: str = Field(description="Source clock, whose timezone is unspecified: never add an offset.")
+    checking_cents: Cents
+    vault_locked_cents: Cents
+    required_reserve_cents: Cents | None
+    inflow_cents: Cents
+    outflow_cents: Cents
+    net_flow_cents: int = Field(strict=True)
+    realized_interest_cents: Cents
+
+
 class HistoryResponse(ContractModel):
-    items: list[SimulationSnapshot]
+    items: list[RunHistoryPoint]
 
 
 class DecisionsResponse(ContractModel):
@@ -440,6 +453,7 @@ class TransactionsResponse(ContractModel):
 
 class ForecastPoint(ContractModel):
     timestamp: datetime
+    source_timestamp: str = Field(description="End of the forecast hour, matching history points, on the source clock, whose timezone is unspecified.")
     predicted_inflow_cents: Cents
     predicted_outflow_cents: Cents
     predicted_net_cents: int = Field(strict=True)

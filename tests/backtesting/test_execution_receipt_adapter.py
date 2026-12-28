@@ -73,7 +73,7 @@ def test_purchase_receipt_preserves_executed_details_and_reconciles(runtime_sess
     # Inject recommendation into hourly execution
     def recommend(*args, **kwargs):
         return SimpleNamespace(decision=SimpleNamespace(
-            targets=SimpleNamespace(tier0_target_cents=0), orders=(buy_order,)), summary_action="REBALANCE")
+            targets=SimpleNamespace(tier0_target_cents=0), reserve=SimpleNamespace(required_reserve_cents=0), orders=(buy_order,)), summary_action="REBALANCE")
     monkeypatch.setattr(hourly_engine, "recommend_four_tier_allocation_decision", recommend)
     
     hourly_engine.execute_hourly_step(session, run.id, 0)
@@ -111,7 +111,7 @@ def test_partial_sale_receipt_preserves_fill_and_basis_reconciliation(runtime_se
     # Step 1: Buy 4 units
     def recommend_buy(*args, **kwargs):
         return SimpleNamespace(decision=SimpleNamespace(
-            targets=SimpleNamespace(tier0_target_cents=0), orders=(buy_order,)), summary_action="REBALANCE")
+            targets=SimpleNamespace(tier0_target_cents=0), reserve=SimpleNamespace(required_reserve_cents=0), orders=(buy_order,)), summary_action="REBALANCE")
     monkeypatch.setattr(hourly_engine, "recommend_four_tier_allocation_decision", recommend_buy)
     hourly_engine.execute_hourly_step(session, run.id, 0)
 
@@ -126,7 +126,7 @@ def test_partial_sale_receipt_preserves_fill_and_basis_reconciliation(runtime_se
 
     def recommend_sell(*args, **kwargs):
         return SimpleNamespace(decision=SimpleNamespace(
-            targets=SimpleNamespace(tier0_target_cents=0), orders=(sell_order,)), summary_action="REBALANCE")
+            targets=SimpleNamespace(tier0_target_cents=0), reserve=SimpleNamespace(required_reserve_cents=0), orders=(sell_order,)), summary_action="REBALANCE")
     monkeypatch.setattr(hourly_engine, "recommend_four_tier_allocation_decision", recommend_sell)
     hourly_engine.execute_hourly_step(session, run.id, 1)
 
@@ -154,7 +154,7 @@ def test_rejected_trade_preserves_rejection_reason_without_mutation(runtime_sess
 
     def recommend(*args, **kwargs):
         return SimpleNamespace(decision=SimpleNamespace(
-            targets=SimpleNamespace(tier0_target_cents=0), orders=(invalid_order,)), summary_action="REBALANCE")
+            targets=SimpleNamespace(tier0_target_cents=0), reserve=SimpleNamespace(required_reserve_cents=0), orders=(invalid_order,)), summary_action="REBALANCE")
     monkeypatch.setattr(hourly_engine, "recommend_four_tier_allocation_decision", recommend)
 
     hourly_engine.execute_hourly_step(session, run.id, 0)
@@ -248,7 +248,7 @@ def test_bundle_reconciles_positions_cash_debt_and_nav(runtime_session, sim_stat
     buy = make_order(run, row, "BUY_BONDS", quantity="5", fee=10)
     def recommend(*args, **kwargs):
         return SimpleNamespace(decision=SimpleNamespace(
-            targets=SimpleNamespace(tier0_target_cents=0), orders=(buy,)), summary_action="REBALANCE")
+            targets=SimpleNamespace(tier0_target_cents=0), reserve=SimpleNamespace(required_reserve_cents=0), orders=(buy,)), summary_action="REBALANCE")
     monkeypatch.setattr(hourly_engine, "recommend_four_tier_allocation_decision", recommend)
 
     hourly_engine.execute_hourly_step(session, run.id, 0)

@@ -4,6 +4,7 @@ Every step is one hour. The event that started last is the one running, and flow
 normal again once it ends. An event without a duration runs until another one starts.
 """
 
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any, Callable, NamedTuple
 
@@ -95,6 +96,31 @@ def apply_scenario(run, step: int, deposits_cents: int, withdrawals_cents: int,
         if earlier and earlier["scenario"] == "SETTLEMENT_DELAY" and _delay(earlier) == delay:
             inflow += _held_back(earlier, deposits_at(step - delay))
     return StressedFlows(inflow, outflow)
+
+
+def is_stressed(run) -> bool:
+    return any(event["scenario"] != "NORMAL" for event in _events(run))
+
+
+def experienced_flows(run, rows: list, start: int = 0) -> list:
+    """What customers of this run really did, for the hourly source rows from index `start` on.
+
+    Rows from before the run began are unchanged. Pass only rows that are already
+    published: this reports past stress and must never reveal a scheduled event.
+    """
+    first_step = 1 + (rows[0].timestamp - run.source_start_timestamp) // timedelta(hours=1) if rows else 1
+    cents = lambda amount: int(round(amount * 100))
+    result = []
+    for index in range(start, len(rows)):
+        row, step = rows[index], first_step + index
+        if step >= 1:
+            flows = apply_scenario(run, step, cents(row.deposits_usd), cents(row.withdrawals_usd),
+                                   lambda earlier: cents(rows[earlier - first_step].deposits_usd))
+            deposits, withdrawals = Decimal(flows.inflow_cents) / 100, Decimal(flows.new_outflow_cents) / 100
+            row = row._replace(deposits_usd=deposits, withdrawals_usd=withdrawals,
+                net_flow_usd=row.net_flow_usd + (deposits - row.deposits_usd) - (withdrawals - row.withdrawals_usd))
+        result.append(row)
+    return result
 
 
 def _multiplier(parameters: dict[str, Any], bps_name: str | None, default: str) -> Decimal:

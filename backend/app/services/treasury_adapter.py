@@ -71,8 +71,13 @@ from treasury_intelligence.shortfall_pricing import (
     CALIBRATION_REFERENCE, HISTORY_HOURS, PricedReserve, price_reserve, requirement_scenarios,
 )
 
+from app.services.scenarios import experienced_flows, is_stressed
+
 RUNTIME_FORECAST_MODEL = WEEKDAY_MEAN_MODEL
 FALLBACK_CALIBRATION = "fallback-baseline-v1"
+# Allowance for forecast misses until there is enough history to measure them. The
+# user's safety buffer is added separately, so it must not be used here as well.
+FALLBACK_ALLOWANCE_CENTS = 50_000_000
 
 
 def build_four_tier_policy(
@@ -498,11 +503,14 @@ def get_hourly_forecasts_from_db(
     horizon_hours: int = 4,
     model_version: str = RUNTIME_FORECAST_MODEL,
     publication_delay_seconds: int = 0,
+    run: DbSimulationRun | None = None,
 ) -> tuple[HourlyForecastPoint, ...]:
     """Retrieves strictly causal historical observations up to the information cutoff
     and evaluates forward forecasts without lookahead leakage.
+
+    With a `run`, history includes the stress that run has already been through.
     """
-    history = _published_flow_history(session, dataset_id, as_of, publication_delay_seconds)
+    history = published_flow_history(session, dataset_id, as_of, publication_delay_seconds, run)
     if model_version == WEEKDAY_MEAN_MODEL:
         history = history[-HISTORY_HOURS:]  # the model never looks further back
     result = forecast_hourly_cashflows(
@@ -528,8 +536,26 @@ def get_hourly_forecasts_from_db(
     return tuple(points)
 
 
-def _published_flow_history(session, dataset_id, as_of, publication_delay_seconds=0):
-    """All hourly flows published by the decision time, oldest first."""
+def published_flow_history(session, dataset_id, as_of, publication_delay_seconds=0, run=None):
+    """All hourly flows published by the decision time, oldest first.
+
+    With a `run`, hours it has already lived through show its stressed flows, so
+    strategies learn from stress once it has happened and never before.
+    """
+    history = _source_flow_history(session, dataset_id, as_of, publication_delay_seconds)
+    if run is None or not is_stressed(run):
+        return history
+    cache = session.info.get('_rj_forecast_history')
+    known = cache.get(run.id, []) if cache is not None else []
+    if len(known) > len(history):  # asked about an earlier hour than last time
+        known = []
+    known = known + experienced_flows(run, history, len(known))
+    if cache is not None:
+        cache[run.id] = known
+    return known
+
+
+def _source_flow_history(session, dataset_id, as_of, publication_delay_seconds=0):
     cutoff = get_information_cutoff(as_of, publication_delay_seconds)
     cache = session.info.get('_rj_forecast_history')
     cached = cache.get(dataset_id) if cache is not None else None
@@ -557,7 +583,7 @@ def _published_flow_history(session, dataset_id, as_of, publication_delay_second
 
 
 def price_overnight_reserve(session, dataset_id, portfolio, policy, observation,
-                            publication_delay_seconds=0, horizon_hours=15) -> PricedReserve | None:
+                            publication_delay_seconds=0, horizon_hours=15, run=None) -> PricedReserve | None:
     """Weigh repo yield against overdraft interest and repo breaks using past misses.
 
     None when no market quote or too little history is published; the caller then
@@ -565,8 +591,8 @@ def price_overnight_reserve(session, dataset_id, portfolio, policy, observation,
     """
     if observation is None:
         return None
-    history = _published_flow_history(session, dataset_id, portfolio.as_of,
-                                      publication_delay_seconds)[-HISTORY_HOURS:]
+    history = published_flow_history(session, dataset_id, portfolio.as_of,
+                                     publication_delay_seconds, run)[-HISTORY_HOURS:]
     if not history:
         return None
     flows = [(int(round(row.deposits_usd * 100)), int(round(row.withdrawals_usd * 100))) for row in history]
@@ -604,7 +630,7 @@ def evaluate_liquidity_risk(
     else:
         calibrated_allowance = CalibratedForecastAllowance(
             time_basis=portfolio.time_basis,
-            amount_cents=policy.base_buffer_cents,
+            amount_cents=FALLBACK_ALLOWANCE_CENTS,
             confidence=Decimal("0.95"),
             calibration_reference=FALLBACK_CALIBRATION,
             calibrated_through=cutoff,
@@ -688,7 +714,7 @@ def recommend_four_tier_allocation_decision(
     if calibrated_allowance is None and priced_reserve is None:
         calibrated_allowance = CalibratedForecastAllowance(
             time_basis=portfolio.time_basis,
-            amount_cents=policy.base_buffer_cents,
+            amount_cents=FALLBACK_ALLOWANCE_CENTS,
             confidence=Decimal("0.95"),
             calibration_reference=FALLBACK_CALIBRATION,
             calibrated_through=cutoff,

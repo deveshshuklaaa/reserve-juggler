@@ -1254,6 +1254,11 @@ components:
           type: string
           format: date-time
           title: Timestamp
+        source_timestamp:
+          type: string
+          title: Source Timestamp
+          description: End of the forecast hour, matching history points, on the source
+            clock, whose timezone is unspecified.
         predicted_inflow_cents:
           type: integer
           maximum: 9.223372036854776e+18
@@ -1277,6 +1282,7 @@ components:
       type: object
       required:
       - timestamp
+      - source_timestamp
       - predicted_inflow_cents
       - predicted_outflow_cents
       - predicted_net_cents
@@ -1540,7 +1546,7 @@ components:
       properties:
         items:
           items:
-            $ref: '#/components/schemas/SimulationSnapshot'
+            $ref: '#/components/schemas/RunHistoryPoint'
           type: array
           title: Items
       additionalProperties: false
@@ -1735,6 +1741,67 @@ components:
       - checking_cents
       - vault_locked_cents
       title: RunCreated
+    RunHistoryPoint:
+      properties:
+        step:
+          type: integer
+          minimum: 0.0
+          title: Step
+        timestamp:
+          type: string
+          title: Timestamp
+          description: 'Source clock, whose timezone is unspecified: never add an
+            offset.'
+        checking_cents:
+          type: integer
+          maximum: 9.223372036854776e+18
+          minimum: 0.0
+          title: Checking Cents
+        vault_locked_cents:
+          type: integer
+          maximum: 9.223372036854776e+18
+          minimum: 0.0
+          title: Vault Locked Cents
+        required_reserve_cents:
+          anyOf:
+          - type: integer
+            maximum: 9.223372036854776e+18
+            minimum: 0.0
+          - type: 'null'
+          title: Required Reserve Cents
+        inflow_cents:
+          type: integer
+          maximum: 9.223372036854776e+18
+          minimum: 0.0
+          title: Inflow Cents
+        outflow_cents:
+          type: integer
+          maximum: 9.223372036854776e+18
+          minimum: 0.0
+          title: Outflow Cents
+        net_flow_cents:
+          type: integer
+          title: Net Flow Cents
+        realized_interest_cents:
+          type: integer
+          maximum: 9.223372036854776e+18
+          minimum: 0.0
+          title: Realized Interest Cents
+      additionalProperties: false
+      type: object
+      required:
+      - step
+      - timestamp
+      - checking_cents
+      - vault_locked_cents
+      - required_reserve_cents
+      - inflow_cents
+      - outflow_cents
+      - net_flow_cents
+      - realized_interest_cents
+      title: RunHistoryPoint
+      description: The position at the end of one simulated hour; step 0 is the opening
+        position.
     RunReport:
       properties:
         run_id:
