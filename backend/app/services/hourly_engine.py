@@ -18,7 +18,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.services.accounting import aggregate_acquisition_price, financial_performance, market_cost_basis, paid_financing_costs, repo_hourly_rates, repo_interest_cents
+from app.services.accounting import aggregate_acquisition_price, financial_performance, market_cost_basis, open_overdrafts, repo_hourly_rates, repo_interest_cents
 from app.services.market_execution import emergency_liquidate, execute_market_order, record_market_valuation, TradeRejected
 from treasury_intelligence.instrument_economics import usd_to_ledger_cents, percentage_cost_cents
 
@@ -264,10 +264,11 @@ def execute_hourly_step(
 
     # Contractual settlements due at T are known opening liquidity. Refresh the
     # canonical snapshot after settlement so matured claims cannot be counted twice.
-    session.flush()
-    (portfolio, cash_acc, db_repos, db_bonds, db_equities, db_overdrafts,
-     published_observation) = hydrate_decision_portfolio(
-        session, run, observation, publication_delay_seconds)
+    if orders_executed:
+        session.flush()
+        (portfolio, cash_acc, db_repos, db_bonds, db_equities, db_overdrafts,
+         published_observation) = hydrate_decision_portfolio(
+            session, run, observation, publication_delay_seconds)
     opening_cash_cents = cash_acc.balance_cents
 
     # 3. Opening decision and immediate fills, before unpublished customer flows
@@ -824,15 +825,8 @@ def execute_hourly_step(
             record_liquidity_breach(session, run, observation, target_step, cash_shortfall)
 
     # 5. Overdraft repayment & hourly interest accrual
-    active_ods = list(
-        session.scalars(
-            select(DbOverdraftLiability).where(
-                DbOverdraftLiability.run_id == run.id,
-            )
-        )
-    )
-    paid_costs = paid_financing_costs(session, run.id)
-    for od in sorted(active_ods, key=lambda loan: (loan.borrowed_at, str(loan.id))):
+    active_ods, paid_costs = open_overdrafts(session, run.id)
+    for od in active_ods:
         hourly_fee = int(
             Decimal(od.outstanding_principal_cents)
             * (od.apr_pct / Decimal("100"))
@@ -905,6 +899,7 @@ def execute_hourly_step(
         unpaid_fee = (od.financing_cost_cents or 0) - paid_costs.get(od.id, 0)
         fee_payment = min(cash_acc.balance_cents, unpaid_fee)
         if fee_payment > 0:
+            paid_costs[od.id] = paid_costs.get(od.id, 0) + fee_payment
             before_fee = cash_acc.balance_cents
             cash_acc.balance_cents -= fee_payment
             fee_ledger = DbLedgerEntry(
@@ -997,16 +992,8 @@ def execute_hourly_step(
         position.accrued_interest_cents = repo_interest_cents(session, position, target_timestamp, publication_delay_seconds)
     tier1_accrued = sum(position.accrued_interest_cents for position in active_repos_after)
 
-    all_ods = list(
-        session.scalars(
-            select(DbOverdraftLiability).where(
-                DbOverdraftLiability.run_id == run.id,
-            )
-        )
-    )
-    od_borrowing = sum(o.outstanding_principal_cents for o in all_ods)
-    paid_costs = paid_financing_costs(session, run.id)
-    od_fees = sum((o.financing_cost_cents or 0) - paid_costs.get(o.id, 0) for o in all_ods)
+    od_borrowing = sum(o.outstanding_principal_cents for o in active_ods)
+    od_fees = sum((o.financing_cost_cents or 0) - paid_costs.get(o.id, 0) for o in active_ods)
     total_liabilities = od_borrowing + od_fees
 
     gross_assets = cash_acc.balance_cents + tier1_principal + tier1_accrued + tier2_mkt_val + tier3_mkt_val
@@ -1114,7 +1101,7 @@ def execute_hourly_step(
         "automatic_retry": False,
     }
     # Freeze per-hour financing receipts so later repayment cannot rewrite history.
-    loan_states = {loan.id: loan for loan in all_ods}
+    loan_states = {loan.id: loan for loan in active_ods}
     details["financing"] = [{
         "receipt_version": "runtime-execution-v1", "run_id": str(run.id), "step": target_step,
         "recommendation_reference": None, "movement_id": str(m.id), "liability_id": str(m.liability_id),

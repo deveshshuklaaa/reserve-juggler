@@ -261,7 +261,8 @@ def backtest(id: UUID, request: BacktestRequest, db: Session = Depends(get_db)):
     try:
         from app.services.dataset_import import StoredDatasetSource
         report_svc = BacktestReportService(BacktestService(
-            SharedRuntimeFactory(session=db), source=StoredDatasetSource(db, run.dataset_id),
+            # The evaluation savepoint below undoes everything if any hour fails.
+            SharedRuntimeFactory(session=db, hourly_savepoints=False), source=StoredDatasetSource(db, run.dataset_id),
             allow_uploaded_source=True))
         # Ephemeral evaluation: reuse deterministic comparison/run identities
         # safely on repeated requests, and never mutate the parent's live ledger.

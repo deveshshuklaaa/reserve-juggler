@@ -16,3 +16,6 @@ export const DEFAULT_POLICY = Object.freeze({ risk_percentile: 95, operational_b
   lock_steps: 96, allow_early_redemption: false });
 export const DEFAULT_RUN = Object.freeze({ seed: 2026, duration_steps: 192, step_minutes: 15,
   start_time: '2026-10-17T08:00:00.000Z', initial_checking_cents: 2000000000, initial_vault_cents: 600000000 });
+// The engine's overdraft rate, and the number of 15-minute steps in a year.
+export const OVERDRAFT_APR_BPS = 1200;
+export const STEPS_PER_YEAR = 35040;

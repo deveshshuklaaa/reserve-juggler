@@ -38,6 +38,23 @@ describe('deterministic mock treasury engine', () => {
     expect(result.failed_payouts).toBeGreaterThan(0); expect(result.decision.action).toBe('LIQUIDITY_WARNING');
     expect(result.decision.executed).toBe(false);
   });
+  it('borrows before breaking a locked position, then repays from later cash', () => {
+    const run = createEngine({ policy: { allow_early_redemption: true } });
+    const principal = run.positions[0].principal_cents;
+    scheduleScenario(run, { scenario: 'LIQUIDITY_SHOCK', parameters: { shock_cents: 2500000000 } });
+    advanceEngine(run);
+    expect(run.borrowed).toBeGreaterThan(0); expect(run.penalties).toBe(0);
+    expect(run.positions[0].principal_cents).toBe(principal);
+    const owed = run.borrowed;
+    for (let step = 0; step < 40; step++) advanceEngine(run);
+    expect(run.borrowed).toBeLessThan(owed); expect(run.penalties).toBe(0);
+  });
+  it('breaks a position only for payouts beyond the overdraft limit', () => {
+    const run = createEngine({ policy: { allow_early_redemption: true } });
+    scheduleScenario(run, { scenario: 'LIQUIDITY_SHOCK', parameters: { shock_cents: 3300000000 } });
+    advanceEngine(run);
+    expect(run.penalties).toBeGreaterThan(0); expect(run.failed_payouts).toBe(0);
+  });
   it('preserves position terms when policy changes', () => {
     const run = createEngine(); const original = { ...run.positions[0] };
     setPolicy(run, { lock_steps: 4, vault_rate_bps: 900, allow_early_redemption: true });

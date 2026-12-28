@@ -2,8 +2,8 @@
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 
-from sqlalchemy import select, func
-from app.persistence.models import BondPosition, EquityPosition, InvestmentMovement, LedgerEntry, OrganizerObservation, OverdraftMovement, RepoPosition
+from sqlalchemy import func, or_, select
+from app.persistence.models import BondPosition, EquityPosition, InvestmentMovement, LedgerEntry, OrganizerObservation, OverdraftLiability, OverdraftMovement, RepoPosition
 from treasury_intelligence.instrument_economics import usd_to_ledger_cents
 
 
@@ -105,16 +105,22 @@ def repo_interest_cents(session, position, as_of, publication_delay_seconds=0):
         return int(interest.to_integral_value(rounding=ROUND_HALF_UP))
 
 
-def paid_financing_costs(session, run_id, before=None):
-    """Cumulative paid expense by loan, distinct from principal repayment."""
-    statement = select(
+def open_overdrafts(session, run_id):
+    """Loans still owing principal or interest, oldest first, with interest paid so far.
+
+    Settled loans are skipped in SQL: a long run accumulates hundreds of them.
+    """
+    paid = select(
         OverdraftMovement.liability_id,
-        func.coalesce(func.sum(OverdraftMovement.financing_cost_cents), 0),
+        func.sum(OverdraftMovement.financing_cost_cents).label("cents"),
     ).where(
-        OverdraftMovement.run_id == run_id,
-        OverdraftMovement.kind == "REPAYMENT",
-    )
-    if before is not None:
-        statement = statement.where(OverdraftMovement.occurred_at < before)
-    statement = statement.group_by(OverdraftMovement.liability_id)
-    return {liability_id: int(cents) for liability_id, cents in session.execute(statement)}
+        OverdraftMovement.run_id == run_id, OverdraftMovement.kind == "REPAYMENT",
+    ).group_by(OverdraftMovement.liability_id).subquery()
+    paid_cents = func.coalesce(paid.c.cents, 0)
+    rows = session.execute(select(OverdraftLiability, paid_cents).outerjoin(
+        paid, paid.c.liability_id == OverdraftLiability.id).where(
+        OverdraftLiability.run_id == run_id,
+        or_(OverdraftLiability.outstanding_principal_cents > 0,
+            func.coalesce(OverdraftLiability.financing_cost_cents, 0) > paid_cents),
+    ).order_by(OverdraftLiability.borrowed_at, OverdraftLiability.id)).all()
+    return [loan for loan, _ in rows], {loan.id: int(cents) for loan, cents in rows}
