@@ -109,7 +109,25 @@ The label "Mock environment" at the top means you're in the preview. It uses mad
 
 ### The full version
 
-This runs the real calculations on the sample year of data, or on your own file. It takes more setup, so ask a developer if you're not comfortable with a terminal. The steps are [below](#run-the-full-version).
+This runs the real calculations, on the sample year of data or on your own file.
+
+1. Install **Docker Desktop** from [docker.com](https://www.docker.com/products/docker-desktop/) and open it. Wait until it says it's running.
+2. Download and unzip the project, as above. This time, open a terminal in the **main project folder**, not in `frontend`.
+3. Type this and press Enter. The first time takes several minutes, because it downloads everything the app needs:
+
+   ```bash
+   docker compose up -d --build --wait
+   ```
+
+4. Open <http://localhost:3000/command-center> in your browser and click **Create simulation**. The label at the top now says "FastAPI mode".
+
+To stop the app, run this in the same folder. Your data is kept for next time:
+
+```bash
+docker compose down
+```
+
+**If it says a port is "already allocated" or "already in use":** another program is using 3000, 5432 or 8000. Close that program, or ask a developer to [change the port](#run-it-without-docker).
 
 ## Word list
 
@@ -136,51 +154,37 @@ This runs the real calculations on the sample year of data, or on your own file.
 - **Money:** whole paise in Indian rupees. Field names keep the older `_cents` and `_usd` suffixes. The sample figures are treated as rupees, not converted from dollars.
 - **CSV uploads:** 16 hourly columns, including `deposits_inr`, `withdrawals_inr` and `net_flow_inr`. Files with `_usd` columns are rejected, because amounts are never converted. The app has a template to download.
 
-### Run the full version
+### Run it without Docker
 
-You need Python 3.10+, Node.js 20.19+ and PostgreSQL. `docker compose up` doesn't give you a working app yet, because the backend image leaves out the decision engine and the sample data. Use Docker for the database only, or your own PostgreSQL.
+`docker compose up -d --build --wait` is the easiest way to run everything. On every start, the backend applies new migrations and loads the sample data. The web server passes `/api` on to the backend, so the browser needs only one address. All ports are open to your own computer only. To change them, copy `.env.example` to `.env` and edit `FRONTEND_PORT`, `BACKEND_PORT` or `POSTGRES_PORT`.
 
-From the project folder, on macOS or Linux:
+To work on the code, run the parts yourself. You need Python 3.10+, Node.js 20.19+ and PostgreSQL. This starts only the database:
 
 ```bash
 docker compose up -d db
 ```
 
-```bash
-python3 -m venv .venv && source .venv/bin/activate
-```
+These commands are for macOS or Linux. For Windows PowerShell, see the [setup notes](docs/SUBMISSION_HOTFIX.md).
 
 ```bash
-pip install -r backend/requirements.txt "psycopg[binary]"
+python3 -m venv .venv && source .venv/bin/activate && pip install -r backend/requirements.txt
 ```
 
 ```bash
 export PYTHONPATH=.:backend DATABASE_URL=postgresql://postgres:postgres@localhost:5432/reserve_juggler
 ```
 
-Create the tables, then load the sample data:
+Create the tables, load the sample data and start the backend:
 
 ```bash
-python -m app.persistence.migrations
+python -m app.setup_database && python -m uvicorn app.main:app --app-dir backend --port 8000
 ```
 
-```bash
-python -c "from app.database import SessionLocal; from app.persistence.repositories import DatasetRepository; from app.data.organizer import OrganizerDatasetSource; s = SessionLocal(); DatasetRepository(s).store(OrganizerDatasetSource().load()); s.commit()"
-```
-
-Start the backend:
-
-```bash
-python -m uvicorn app.main:app --app-dir backend --port 8000
-```
-
-In a second terminal, start the app against it, then open <http://localhost:3000>:
+In a second terminal, start the app, then open <http://localhost:3000>:
 
 ```bash
 cd frontend && cp .env.example .env.local && npm ci && npm run dev
 ```
-
-Don't skip `psycopg`. Without it the backend still starts, but it silently uses a temporary in-memory database and loses everything when it stops. For Windows PowerShell, see the [setup notes](docs/SUBMISSION_HOTFIX.md).
 
 ### Tests
 
