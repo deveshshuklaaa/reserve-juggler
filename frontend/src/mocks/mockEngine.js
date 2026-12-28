@@ -1,5 +1,6 @@
 import { cents } from '../utils/format';
 import { DEFAULT_POLICY, DEFAULT_RUN, OVERDRAFT_APR_BPS, OVERDRAFT_LIMIT, SCENARIOS, STEPS_PER_DAY, STEPS_PER_YEAR, STRATEGIES, UNPAID_CHARGE_BPS_PER_DAY } from './constants';
+import { MAX_FUNDING_CENTS } from '../utils/funding';
 import { createFourTierPortfolio, createTier0Cash, createTier1Repo, createTier2Bonds, createTier3Equities, createOverdraft } from '../models/fourTier';
 
 // An isolated frontend development ledger, never an authority in real API mode.
@@ -71,7 +72,7 @@ export function validatePolicy(input) {
 }
 
 export function createEngine(input = {}, id = 'mock-run-1', strategy = 'RESERVE_JUGGLER') {
-  const config = { ...DEFAULT_RUN, ...input };
+  const config = { ...DEFAULT_RUN, overdraft_limit_cents: OVERDRAFT_LIMIT, ...input };
   if (Object.hasOwn(input, 'cashflow_input')) {
     config.cashflow_input = validateCashflows(input.cashflow_input);
     config.start_time = new Date(Date.parse(config.cashflow_input.start_time) - STEP_MS).toISOString();
@@ -81,7 +82,8 @@ export function createEngine(input = {}, id = 'mock-run-1', strategy = 'RESERVE_
   integer(config.duration_steps, 1, 2880, 'Duration');
   check(config.step_minutes === 15, 'The mock supports 15-minute steps.');
   check(typeof config.start_time === 'string' && config.start_time.endsWith('Z') && Number.isFinite(Date.parse(config.start_time)), 'Use an ISO UTC start time.');
-  integer(config.initial_checking_cents, 0, 100000000000, 'Checking');
+  integer(config.initial_checking_cents, 0, MAX_FUNDING_CENTS, 'Opening cash');
+  integer(config.overdraft_limit_cents, 0, MAX_FUNDING_CENTS, 'Overdraft limit');
   integer(config.initial_vault_cents, 0, 100000000000, 'Vault');
   check(STRATEGIES.some((item) => item.id === strategy), 'Unknown strategy.');
   const policy = validatePolicy(input.policy);
@@ -222,7 +224,7 @@ export function advanceEngine(run, expectedStep = run.step, includeSnapshot = tr
   // Same funding order as the engine: cash, then the overdraft up to its limit,
   // then breaking locked positions that allow it.
   if (run.checking < due) {
-    const borrowed = Math.min(due - run.checking, Math.max(0, OVERDRAFT_LIMIT - run.borrowed));
+    const borrowed = Math.min(due - run.checking, Math.max(0, run.config.overdraft_limit_cents - run.borrowed));
     if (borrowed > 0) {
       run.borrowed += borrowed; run.checking += borrowed; run.emergency_events += 1;
       run.alerts.push({ severity: 'WARNING', message: 'The overdraft was used to fund customer payouts.' });
@@ -372,9 +374,10 @@ export function report(run) {
 // the strategy. Mirrors the backend's funding_shortfall.
 function fundingShortfall(runs) {
   const opening = runs[0].config.initial_checking_cents + runs[0].config.initial_vault_cents;
-  const missing = runs[0].peak_need - opening - OVERDRAFT_LIMIT;
+  const overdraft = runs[0].config.overdraft_limit_cents;
+  const missing = runs[0].peak_need - opening - overdraft;
   if (missing <= 0 || !runs.every((run) => run.failed_payouts > 0)) return null;
-  return { opening_cash_cents: opening, overdraft_limit_cents: OVERDRAFT_LIMIT, peak_need_cents: runs[0].peak_need,
+  return { opening_cash_cents: opening, overdraft_limit_cents: overdraft, peak_need_cents: runs[0].peak_need,
     extra_cash_needed_cents: missing + Math.min(...runs.map((run) => run.borrowing_costs)) };
 }
 
@@ -391,10 +394,8 @@ export function backtest(input = {}, policy = DEFAULT_POLICY) {
   const runs = [];
   const results = selected.map((strategy) => {
     const config = { seed: input.seed, duration_steps: input.days * 96, policy };
-    if (cashflows) {
-      config.cashflow_input = cashflows;
-      for (const key of ['initial_checking_cents', 'initial_vault_cents']) if (input[key] != null) config[key] = input[key];
-    }
+    if (cashflows) config.cashflow_input = cashflows;
+    for (const key of ['initial_checking_cents', 'initial_vault_cents', 'overdraft_limit_cents']) if (input[key] != null) config[key] = input[key];
     const run = createEngine(config, `backtest-${strategy}`, strategy);
     if (scenario !== 'NORMAL') scheduleScenario(run, { scenario, effective_step: 32, parameters: input.parameters });
     while (run.step < run.config.duration_steps) advanceEngine(run, run.step, false);

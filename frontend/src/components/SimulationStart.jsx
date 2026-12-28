@@ -1,7 +1,9 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { ArrowRight, Clock3, FileUp, Layers3 } from 'lucide-react';
 import { useSimulation } from '../context/SimulationContext';
-import { Button } from './ui';
+import { parseFunding } from '../utils/funding';
+import FundingFields from './FundingFields';
+import { Alert, Button } from './ui';
 import './SimulationStart.css';
 
 function CapitalRoutes() {
@@ -28,7 +30,12 @@ function CapitalRoutes() {
 }
 
 export default function SimulationStart({ children, onImport }) {
-  const { createRun, busy, mode } = useSimulation();
+  const { createRun, busy, mode, amounts, setAmounts } = useSimulation();
+  const [error, setError] = useState('');
+  const start = (event) => {
+    event.preventDefault(); setError('');
+    try { createRun(parseFunding(amounts)); } catch (failure) { setError(failure.message); }
+  };
   const headingId = useId();
   const isMock = mode === 'mock';
   return <div className="simulation-start">
@@ -37,10 +44,14 @@ export default function SimulationStart({ children, onImport }) {
         <span className="simulation-start-eyebrow">Your treasury workspace</span>
         <h2 id={headingId}>Put your cash<br /><span>in perspective.</span></h2>
         <p>{isMock ? 'Start with a repeatable sample, or bring your cash-flow history. Explore liquidity and compare strategies in one place.' : 'Import your treasury CSV above, or use the bundled sample data to explore liquidity and compare strategies.'}</p>
+        <form onSubmit={start} noValidate>
+        <div className="form-grid"><FundingFields value={amounts} onChange={setAmounts} disabled={busy} /></div>
+        {error && <Alert tone="danger">{error}</Alert>}
         <div className="simulation-start-actions">
-          <Button variant="primary" aria-label="Create simulation" busy={busy} onClick={() => createRun()}>{isMock ? 'Use sample data' : 'Create simulation'} <ArrowRight size={16} aria-hidden="true" /></Button>
+          <Button variant="primary" type="submit" aria-label="Create simulation" busy={busy}>{isMock ? 'Use sample data' : 'Create simulation'} <ArrowRight size={16} aria-hidden="true" /></Button>
           {onImport && <button type="button" className="simulation-start-import" onClick={onImport} disabled={busy}><FileUp size={16} aria-hidden="true" />Import cash flows</button>}
         </div>
+        </form>
         <div className="simulation-start-meta"><span><Clock3 size={14} aria-hidden="true" />{isMock ? '15-minute steps' : 'Native hourly steps - source timezone unspecified'}</span><span><Layers3 size={14} aria-hidden="true" />{isMock ? 'Deterministic sample' : 'Backend simulation'}</span><span>INR</span></div>
       </div>
       <CapitalRoutes />

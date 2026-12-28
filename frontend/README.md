@@ -44,7 +44,7 @@ The current backend has the old `/api` contract. Live integration is pending. Th
 
 ## Repeatable demonstration
 
-1. Click **Create simulation**. Initial checking is ₹2 crore and locked vault principal ₹60 lakh, seed 2026.
+1. Set **Opening cash** and **Overdraft limit**, or keep the defaults (₹2 crore, and ₹1 crore overdraft in preview mode or ₹5 crore live), then click **Create simulation**. Preview mode also starts with ₹60 lakh locked in the vault. The seed is 2026. An overdraft limit of 0 means no overdraft. CSV uploads and Strategy Arena comparisons use the same two amounts.
 2. Click **Step**. A recorded sweep creates another vault position. Expand **Why this decision?** and inspect pre/post balances.
 3. Play several steps, then pause. Change cash-flow windows and inspect the separate forecast region.
 4. Open **Liquidity Shock Lab**. Choose **Withdrawal spike**, keep 3× and eight steps, then click **Trigger scenario**.

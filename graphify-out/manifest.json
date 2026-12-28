@@ -852,15 +852,15 @@
     "semantic_hash": ""
   },
   "frontend/src/api/mockTreasuryApi.js": {
-    "mtime": 1798466742.7081366,
-    "seen": 1798467064.9879084,
-    "ast_hash": "cec30d3722d745450e0e2c390deae141",
+    "mtime": 1798483725.0648143,
+    "seen": 1798484059.4553528,
+    "ast_hash": "679c4eeb871be6275c0c5c852e59c27a",
     "semantic_hash": ""
   },
   "frontend/src/api/treasuryApi.js": {
-    "mtime": 1798475725.4232793,
-    "seen": 1798475992.6317642,
-    "ast_hash": "adcef6cbe624a702557acb765f65f4ec",
+    "mtime": 1798483725.0650172,
+    "seen": 1798484059.455355,
+    "ast_hash": "8459579be7b560ee3b4d3e46c7eb6bae",
     "semantic_hash": ""
   },
   "frontend/src/api/validation.js": {
@@ -942,9 +942,9 @@
     "semantic_hash": ""
   },
   "frontend/src/context/SimulationContext.jsx": {
-    "mtime": 1798466742.7082458,
-    "seen": 1798467064.9880097,
-    "ast_hash": "29a156f2c6f8a6a4508b2453d6ee3033",
+    "mtime": 1798483908.565458,
+    "seen": 1798484059.4559348,
+    "ast_hash": "51edbef268901905e167433ee8d1aec4",
     "semantic_hash": ""
   },
   "frontend/src/mocks/backtest.worker.js": {
@@ -954,9 +954,9 @@
     "semantic_hash": ""
   },
   "frontend/src/mocks/constants.js": {
-    "mtime": 1798475725.4226947,
-    "seen": 1798475992.6324546,
-    "ast_hash": "d75bb32fed1e06668fa09920d4ca82bc",
+    "mtime": 1798483725.0627346,
+    "seen": 1798484059.4559808,
+    "ast_hash": "0eaf8bb0bcccbef497dcfa3c092f53c5",
     "semantic_hash": ""
   },
   "frontend/src/mocks/fourTierFixtures.js": {
@@ -966,9 +966,9 @@
     "semantic_hash": ""
   },
   "frontend/src/mocks/mockEngine.js": {
-    "mtime": 1798475725.4231057,
-    "seen": 1798475992.632496,
-    "ast_hash": "169e6fefb43271cb567dabe41cda0ceb",
+    "mtime": 1798483725.0638213,
+    "seen": 1798484059.4560242,
+    "ast_hash": "90f5ec12200650eb59c96a869feea2db",
     "semantic_hash": ""
   },
   "frontend/src/models/fourTier.js": {
@@ -984,9 +984,9 @@
     "semantic_hash": ""
   },
   "frontend/src/pages/StrategyArena.jsx": {
-    "mtime": 1798475725.4235454,
-    "seen": 1798475992.632596,
-    "ast_hash": "7a9f83f51efeed9f39418e050d4c2a49",
+    "mtime": 1798483908.56661,
+    "seen": 1798484059.4561174,
+    "ast_hash": "2cab735c326a1142a9aa6ae574cb3eb0",
     "semantic_hash": ""
   },
   "frontend/src/pages/TreasuryDashboard.jsx": {
@@ -1188,9 +1188,9 @@
     "semantic_hash": ""
   },
   "frontend/README.md": {
-    "mtime": 1798466908.0260143,
-    "seen": 1798467064.9882824,
-    "ast_hash": "cbba9b3a36100b58b1b24133caf5e272",
+    "mtime": 1798483931.5401735,
+    "seen": 1798484059.4590516,
+    "ast_hash": "95eb711997b30ba9a772385f6ea214fa",
     "semantic_hash": ""
   },
   "frontend/docs/API_CONTRACT_GAPS.md": {
@@ -1314,9 +1314,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/CashflowImport.jsx": {
-    "mtime": 1798466742.7078142,
-    "seen": 1798467064.9879632,
-    "ast_hash": "38dfd4f353367dca42279dcc8c363606",
+    "mtime": 1798483908.5662878,
+    "seen": 1798484059.455463,
+    "ast_hash": "fb661fba6c18bd59f7b516bb410f07f2",
     "semantic_hash": ""
   },
   "frontend/src/components/FourTierPortfolio.jsx": {
@@ -1338,9 +1338,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/SimulationStart.jsx": {
-    "mtime": 1798466742.7072906,
-    "seen": 1798467064.9879923,
-    "ast_hash": "97b8ed73bc4e955cb6dcbf99f34061ea",
+    "mtime": 1798483908.5658224,
+    "seen": 1798484059.4557526,
+    "ast_hash": "fbe32c6166fbcddb3a37d2cf5e7378e5",
     "semantic_hash": ""
   },
   "frontend/src/components/StressMatrix.jsx": {
@@ -1476,9 +1476,9 @@
     "semantic_hash": ""
   },
   "frontend/docs/CSV_INPUT.md": {
-    "mtime": 1798466908.026155,
-    "seen": 1798467064.988287,
-    "ast_hash": "8b12a9d114824a29ce7890b6e3f0fd2a",
+    "mtime": 1798484055.7300293,
+    "seen": 1798484059.459091,
+    "ast_hash": "3bd9d915dfe700877e7defea40733248",
     "semantic_hash": ""
   },
   "frontend/docs/MEMBER1_INTEGRATION_STATUS.md": {
@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/CashflowImport.css": {
-    "mtime": 1798313150.1877851,
-    "seen": 1798467064.9879603,
-    "ast_hash": "9376ee22d5164a0be9219ab0759d353b",
+    "mtime": 1798483725.0660388,
+    "seen": 1798484059.4554617,
+    "ast_hash": "79da27c7e60f09092ab8ce81615f79fc",
     "semantic_hash": ""
   },
   "frontend/src/components/DashboardTabs.css": {
@@ -1554,9 +1554,9 @@
     "semantic_hash": ""
   },
   "frontend/src/index.css": {
-    "mtime": 1798467057.8302023,
-    "seen": 1798467064.9880111,
-    "ast_hash": "8fc5c992f65ab69900f3d49b953c48d1",
+    "mtime": 1798483931.531979,
+    "seen": 1798484059.4559362,
+    "ast_hash": "bc68a76a56969c9b25ed1ec66f465e04",
     "semantic_hash": ""
   },
   "frontend/tests/csvIntegration.test.jsx": {
@@ -1611,6 +1611,24 @@
     "mtime": 1798313150.1773174,
     "seen": 1798467064.988253,
     "ast_hash": "66417b2f29a7022013ec272660a05012",
+    "semantic_hash": ""
+  },
+  "frontend/src/components/FundingFields.jsx": {
+    "mtime": 1798483725.0351465,
+    "seen": 1798484059.4555278,
+    "ast_hash": "09c689152ec1a826f9f138229d81d096",
+    "semantic_hash": ""
+  },
+  "frontend/src/utils/funding.js": {
+    "mtime": 1798483725.062412,
+    "seen": 1798484059.4562402,
+    "ast_hash": "a505ec7538a70ea8e5e8af1b555e62ec",
+    "semantic_hash": ""
+  },
+  "frontend/tests/funding.test.jsx": {
+    "mtime": 1798483908.56701,
+    "seen": 1798484059.4564958,
+    "ast_hash": "4eb4d9c9e083d9fcb379a66d9de97e79",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

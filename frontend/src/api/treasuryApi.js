@@ -88,6 +88,11 @@ export function sanitizeCreateRun(body = {}) {
   if (body.policy) {
     payload.policy = serializePolicy(body.policy);
   }
+  if (body.max_overdraft_cents != null) {
+    // The backend rejects a disabled overdraft that still has a limit.
+    payload.policy = { ...payload.policy, allow_overdraft: body.max_overdraft_cents > 0,
+      max_overdraft_cents: body.max_overdraft_cents };
+  }
   return payload;
 }
 
@@ -192,17 +197,17 @@ export function createRealApi(baseUrl = '') {
     createRunFromCashflows: async () => {
       throw new ApiError('Live simulation requires the 16-column hourly treasury CSV.', {code: 'UNSUPPORTED_FORMAT'});
     },
-    createRunFromOrganizer: async (dataset, options = {}) => {
+    createRunFromOrganizer: async (dataset, { initial_cash_cents, max_overdraft_cents, ...options } = {}) => {
       const imported = await get('/api/v1/datasets', {
         ...options, method: 'POST', body: dataset.csv_file ?? dataset.csv_text, content_type: 'text/csv', timeout_ms: 60000,
       });
       if (!imported?.dataset_id || !Number.isInteger(imported.row_count) || imported.row_count < 2) {
         throw new ApiError('Dataset import response is incomplete.', {code: 'INVALID_RESPONSE'});
       }
-      return post('/api/v1/runs', {
+      return post('/api/v1/runs', sanitizeCreateRun({
         dataset_id: imported.dataset_id, duration_steps: imported.row_count,
-        initial_cash_cents: 2000000000, seed: 42, scenario: 'NORMAL',
-      }, options);
+        initial_cash_cents, max_overdraft_cents,
+      }), options);
     },
     health: (options) => get('/health', options),
     createRun: async (body, options) => {
@@ -265,7 +270,8 @@ export function createRealApi(baseUrl = '') {
       // The real seven-day PostgreSQL comparison is synchronous (~171s locally).
       // A fresh parent makes the UI scenario/seed/horizon explicit, independent of live overlays.
       const parent = await post('/api/v1/runs', sanitizeCreateRun({
-        initial_cash_cents: 2000000000, duration_steps: (body.days ?? 7) * 24,
+        initial_cash_cents: body.initial_cash_cents, max_overdraft_cents: body.max_overdraft_cents,
+        duration_steps: (body.days ?? 7) * 24,
         dataset_id: body.source_dataset?.dataset_id,
         start_time: body.source_dataset ? undefined : '2026-01-01T00:00:00Z', scenario: body.scenario ?? 'NORMAL', seed: body.seed ?? 42,
       }), options);

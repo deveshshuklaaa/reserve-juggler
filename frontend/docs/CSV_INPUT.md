@@ -29,11 +29,11 @@ After explicit confirmation, the mock adapter derives start time and duration fr
 the validated rows. Step zero is 15 minutes before the first observation. Each row
 posts at its recorded time. For hourly input, intervening steps have zero cash flow;
 amounts are not interpolated or resampled. Generated customer and merchant flows
-are disabled. The existing mock ledger starts with ₹2 crore checking and ₹60 lakh vault
+are disabled. The mock ledger starts with the opening cash you enter (₹2 crore by default) and ₹60 lakh vault
 principal, applies its documented policies and costs, and labels transactions CSV.
 
 Forecasts consume observed history only. Strategy Arena replays the complete
-original dataset for every selected strategy with the same opening capital, seed,
+original dataset for every selected strategy with the same opening cash, overdraft limit, seed,
 and policy. Interactive Shock Lab overlays do not enter these comparisons. Reset
 replays the same input. Settlement delay is unavailable for this format because
 aggregate inflows do not identify merchant receipts. Other explicit stress overlays
