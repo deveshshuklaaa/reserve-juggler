@@ -258,9 +258,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798466908.023747,
-    "seen": 1798467064.988248,
-    "ast_hash": "3fc38eda06bfea3503d13aac7e2c090c",
+    "mtime": 1798489033.2249072,
+    "seen": 1798489036.512205,
+    "ast_hash": "8e06ee82ad10c08d7fb80434ce487035",
     "semantic_hash": ""
   },
   "backend/requirements.txt": {
@@ -1629,6 +1629,18 @@
     "mtime": 1798483908.56701,
     "seen": 1798484059.4564958,
     "ast_hash": "4eb4d9c9e083d9fcb379a66d9de97e79",
+    "semantic_hash": ""
+  },
+  "docs/images/command-center.png": {
+    "mtime": 1798488542.9188302,
+    "seen": 1798489036.5128553,
+    "ast_hash": "467b5d3df61c152a9adad673ee9ad8c2",
+    "semantic_hash": ""
+  },
+  "docs/images/shock-lab.png": {
+    "mtime": 1798488542.9214318,
+    "seen": 1798489036.5128572,
+    "ast_hash": "782af54556554a48e98beebe1a96763b",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {
