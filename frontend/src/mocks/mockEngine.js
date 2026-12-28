@@ -189,7 +189,8 @@ export function advanceEngine(run, expectedStep = run.step, includeSnapshot = tr
   let shock = 0;
   for (const event of run.events) event.status = run.step < event.effective_step ? 'SCHEDULED' : run.step < event.effective_step + event.parameters.duration_steps ? 'ACTIVE' : 'COMPLETED';
   // The newest effective scenario supersedes the previous future flow regime.
-  const event = run.events.filter((item) => item.effective_step <= run.step).at(-1);
+  const event = run.events.filter((item) => item.effective_step <= run.step)
+    .sort((a, b) => a.effective_step - b.effective_step).at(-1);
   for (const previous of run.events) if (event && previous !== event && previous.effective_step <= event.effective_step && previous.status === 'ACTIVE') previous.status = 'SUPERSEDED';
   if (event?.status === 'ACTIVE') {
     const p = event.parameters;

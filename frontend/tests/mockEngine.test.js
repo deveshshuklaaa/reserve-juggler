@@ -93,6 +93,15 @@ describe('deterministic mock treasury engine', () => {
     expect(forecastSeries(a)).toEqual(forecastSeries(b));
     expect(forecastSeries(a).points[0].timestamp).toBe('2026-10-17T08:15:00.000Z');
   });
+  it('runs the event that starts last, whatever order they were submitted in', () => {
+    const run = createEngine();
+    scheduleScenario(run, { scenario: 'HIGH_WITHDRAWAL', effective_step: 3, parameters: { duration_steps: 1 } });
+    scheduleScenario(run, { scenario: 'LOW_DEPOSIT', effective_step: 1, parameters: { duration_steps: 1 } });
+    advanceEngine(run); advanceEngine(run); advanceEngine(run);
+    expect(run.events.map((event) => event.status)).toEqual(['ACTIVE', 'COMPLETED']);
+    const calm = createEngine(); advanceEngine(calm); advanceEngine(calm); advanceEngine(calm);
+    expect(run.outflow_total).toBeGreaterThan(calm.outflow_total);
+  });
   it('delays settlement receipts and later releases the exact amount', () => {
     const run = createEngine(); scheduleScenario(run, { scenario: 'SETTLEMENT_DELAY', parameters: { duration_steps: 1, delay_steps: 2, fraction_bps: 10000 } });
     advanceEngine(run); expect(run.delayed).toHaveLength(1); const amount = run.delayed[0].amount_cents;

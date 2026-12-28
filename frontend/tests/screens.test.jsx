@@ -240,6 +240,18 @@ describe('three-screen frontend workflow', () => {
     await screen.findByText('Active confidence: 99%');
     expect(spy).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ risk_percentile: 99, operational_buffer_cents: 50000000 }), expect.any(Object));
   });
+  it('offers only the policy settings the live engine uses', async () => {
+    const api = { ...createMockApi({ latency: 0 }), mode: 'real' }; const spy = vi.spyOn(api, 'updatePolicy');
+    const { user } = renderApp(api);
+    await start(user); await user.click(screen.getByRole('link', { name: 'Liquidity Shock Lab' }));
+    for (const name of ['Risk percentile', /Vault annual rate/, 'Lock duration (steps)', 'Early exit penalty (bps)']) {
+      expect(screen.queryByLabelText(name)).not.toBeInTheDocument();
+    }
+    await user.clear(screen.getByLabelText('Safety buffer (₹)')); await user.type(screen.getByLabelText('Safety buffer (₹)'), '600000');
+    await user.click(screen.getByRole('button', { name: /Apply policy/ }));
+    await screen.findByText(/Active buffer: ₹6/);
+    expect(spy).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ operational_buffer_cents: 60000000 }), expect.any(Object));
+  });
   it('shows network errors and never substitutes demo success in real mode', async () => {
     const api = { ...createMockApi({ latency: 0 }), mode: 'real', health: vi.fn().mockRejectedValue(new Error('Backend unavailable')) };
     const { user } = renderApp(api);

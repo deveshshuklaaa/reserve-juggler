@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.services.accounting import aggregate_acquisition_price, financial_performance, market_cost_basis, open_overdrafts, repo_hourly_rates, rupees, repo_interest_cents, unpaid_charge_cents, unpaid_withdrawals
 from app.services.market_execution import emergency_liquidate, execute_market_order, record_market_valuation, TradeRejected
+from app.services.scenarios import apply_scenario
 from app.v1_contracts import DEFAULT_UNPAID_CHARGE_BPS_PER_DAY
 from treasury_intelligence.instrument_economics import usd_to_ledger_cents, percentage_cost_cents
 
@@ -93,25 +94,6 @@ class StepConflictError(Exception):
         super().__init__(
             f"Expected step {expected_step} conflicts with current step {current_step}"
         )
-
-
-def get_active_scenario(run: DbSimulationRun, target_step: int) -> dict[str, Any]:
-    """Resolves active scenario and parameters for the target step."""
-    policy_json = run.policy_json or {}
-    scenarios_list = policy_json.get("scenarios", [])
-    
-    active = {
-        "scenario": run.scenario or "NORMAL",
-        "parameters": {},
-        "effective_step": 0,
-    }
-    
-    for event in scenarios_list:
-        eff_step = event.get("effective_step", 0)
-        if eff_step <= target_step:
-            active = event
-            
-    return active
 
 
 def record_liquidity_breach(session, run, observation, step, shortfall_cents):
@@ -545,27 +527,15 @@ def execute_hourly_step(
         DbEquityPosition.run_id == run.id, DbEquityPosition.status == "OPEN")))
 
     # 4. Apply customer cash flows with scenario adjustments
-    scenario_info = get_active_scenario(run, target_step)
-    scen_name = scenario_info.get("scenario", "NORMAL")
-    scen_params = scenario_info.get("parameters", {})
+    def deposits_at(step: int) -> int:
+        deposits = session.scalar(select(DbOrganizerObservation.deposits_usd).where(
+            DbOrganizerObservation.dataset_id == run.dataset_id,
+            DbOrganizerObservation.timestamp == run.source_start_timestamp + timedelta(hours=step - 1)))
+        return int(round(deposits * 100))
 
-    inflow_multiplier = Decimal("1.0")
-    outflow_multiplier = Decimal("1.0")
-    extra_outflow_cents = 0
-
-    if scen_name == "HIGH_WITHDRAWAL":
-        outflow_multiplier = Decimal(str(scen_params.get("multiplier", 1.5)))
-    elif scen_name == "LOW_DEPOSIT":
-        inflow_multiplier = Decimal(str(scen_params.get("multiplier", 0.5)))
-    elif scen_name == "SETTLEMENT_DELAY":
-        inflow_multiplier = Decimal("0.0")
-    elif scen_name == "LIQUIDITY_SHOCK":
-        extra_outflow_cents = int(scen_params.get("amount_cents", scen_params.get("shock_cents", 500000000)))
-
-    deposits_cents = int(round(observation.deposits_usd * 100))
-    withdrawals_cents = int(round(observation.withdrawals_usd * 100))
-    inflow_cents = int(Decimal(deposits_cents) * inflow_multiplier)
-    new_request_cents = int(Decimal(withdrawals_cents) * outflow_multiplier) + extra_outflow_cents
+    inflow_cents, new_request_cents = apply_scenario(
+        run, target_step, int(round(observation.deposits_usd * 100)),
+        int(round(observation.withdrawals_usd * 100)), deposits_at)
     # Due now: this hour's requests plus whatever customers are still waiting for.
     outflow_cents = new_request_cents + carried_over_cents - owed_paid_cents
 
