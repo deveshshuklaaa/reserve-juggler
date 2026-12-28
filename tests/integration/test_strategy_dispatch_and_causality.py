@@ -1,7 +1,7 @@
 """Regression and integration tests for runtime strategy dispatch and causal forecasting.
 
 Verifies:
-1. All three strategy IDs (STATIC, REACTIVE, RESERVE_JUGGLER and legacy aliases) are accepted and dispatched.
+1. All four strategy IDs (ALL_CASH, STATIC, REACTIVE, RESERVE_JUGGLER and legacy aliases) are accepted and dispatched.
 2. Run and ledger state isolation across strategies.
 3. Forecast causality: forecasts at cutoff T are strictly invariant to future observations being added.
 4. Future-dated inputs are excluded or rejected before feature/model evaluation.
@@ -139,7 +139,8 @@ def _create_test_run(session: Session, dataset, strategy: str = "RESERVE_JUGGLER
 
 
 def test_strategy_id_normalization_and_acceptance():
-    """1. All three strategy IDs and legacy aliases are accepted and normalize properly."""
+    """1. All four strategy IDs and legacy aliases are accepted and normalize properly."""
+    assert normalize_strategy_id("all_cash") == "ALL_CASH"
     assert normalize_strategy_id("STATIC") == STRATEGY_STATIC
     assert normalize_strategy_id("STATIC_RESERVE") == STRATEGY_STATIC
     assert normalize_strategy_id("static") == STRATEGY_STATIC
@@ -174,7 +175,7 @@ def test_strategy_dispatch_policy_paths(session, dataset):
     res_juggler = execute_hourly_step(session, run_juggler.id, expected_step=0)
     assert res_juggler["strategy"] == "RESERVE_JUGGLER"
     assert "RESERVE_JUGGLER: dynamic required reserve" in res_juggler["decision"]["explanation"][0]
-    assert res_juggler["forecast"]["model_version"] == "hourly-seasonal-naive-v1"
+    assert res_juggler["forecast"]["model_version"] == "hourly-weekday-mean-v1"
 
 
 def test_strategy_run_and_ledger_state_isolation(session, dataset):
@@ -344,7 +345,7 @@ def test_calibration_artifacts_after_cutoff_rejected(session, dataset):
 
 def test_accounting_invariants_and_sweep_across_strategies(session, dataset):
     """6. Sweep window (17:00) and maturity (08:00) execute with strict accounting invariants for all strategies."""
-    for strat in ("STATIC", "REACTIVE", "RESERVE_JUGGLER"):
+    for strat in ("ALL_CASH", "STATIC", "REACTIVE", "RESERVE_JUGGLER"):
         run = _create_test_run(session, dataset, strategy=strat, initial_cash=2000000000)
 
         # Advance 24 hours to cross 17:00 (sweep) and next day 08:00 (maturity)

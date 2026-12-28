@@ -128,6 +128,7 @@ function forecastBasis(run) {
   return { inflow, outflow, peak, uncertainty, reserve: peak + uncertainty + run.policy.operational_buffer_cents };
 }
 function reserveFor(run) {
+  if (run.strategy === 'ALL_CASH') return run.policy.operational_buffer_cents;
   if (run.strategy === 'STATIC') return 1400000000;
   if (run.strategy === 'REACTIVE') {
     const last = run.history.at(-1);
@@ -259,7 +260,7 @@ export function advanceEngine(run, expectedStep = run.step, includeSnapshot = tr
       run.alerts.push({ severity: 'WARNING', message: 'Checking is below the required reserve. Locked principal is not available liquidity.' });
     } else { action = 'WITHDRAW'; }
     amount = redeemed; executed = redeemed > 0;
-  } else if (run.checking - required >= run.policy.min_sweep_cents && run.checking - required > 0) {
+  } else if (run.strategy !== 'ALL_CASH' && run.checking - required >= run.policy.min_sweep_cents && run.checking - required > 0) {
     action = 'SWEEP'; amount = run.checking - required;
     run.checking -= amount; addPosition(run, amount); run.sweeps += 1; executed = true;
   } else if (redeemed > 0) { action = 'WITHDRAW'; amount = redeemed; executed = true; }

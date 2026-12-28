@@ -227,7 +227,7 @@ def backtest(id: UUID, request: BacktestRequest, db: Session = Depends(get_db)):
 
     import json
     from app.backtesting.contracts import BacktestRequest as InternalBacktestRequest, ScenarioSpec, canonical_config
-    from app.backtesting.reports import BacktestReportService
+    from app.backtesting.reports import INTERNAL_STRATEGIES, BacktestReportService
     from app.backtesting.runtime import SharedRuntimeFactory
     from app.backtesting.service import BacktestService
 
@@ -256,8 +256,7 @@ def backtest(id: UUID, request: BacktestRequest, db: Session = Depends(get_db)):
         seed=run.seed,
         scenario=scen_spec,
         policy_json=policy_str,
-        strategies=tuple({"STATIC_RESERVE": "STATIC", "REACTIVE_RESERVE": "REACTIVE",
-                          "RESERVE_JUGGLER": "RESERVE_JUGGLER"}[name] for name in request.strategies),
+        strategies=tuple(INTERNAL_STRATEGIES[name] for name in request.strategies),
     )
     try:
         from app.services.dataset_import import StoredDatasetSource
@@ -274,7 +273,7 @@ def backtest(id: UUID, request: BacktestRequest, db: Session = Depends(get_db)):
         child_run_ids = {}
         if request.retain_runs:
             from uuid import uuid5
-            child_run_ids = {row.strategy: str(uuid5(run.id, {"STATIC_RESERVE": "STATIC", "REACTIVE_RESERVE": "REACTIVE", "RESERVE_JUGGLER": "RESERVE_JUGGLER"}[row.strategy])) for row in result.results}
+            child_run_ids = {row.strategy: str(uuid5(run.id, INTERNAL_STRATEGIES[row.strategy])) for row in result.results}
             db.commit()
         selected = {row.strategy: row for row in result.results}
         return BacktestReport(**(result.model_dump() | {

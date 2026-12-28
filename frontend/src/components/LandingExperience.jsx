@@ -219,7 +219,7 @@ export default function LandingExperience() {
       {/* Window 3: Full-Screen Strategy Comparison Arena */}
       <PresentationScene number="03" className="landing-story-compact" id="landing-story" aria-label="Explore Reserve Juggler">
         <div className="story-compact-header">
-          <span className="apple-kicker">ONE SCENARIO. THREE STRATEGIES.</span>
+          <span className="apple-kicker">ONE SCENARIO. FOUR STRATEGIES.</span>
           <h2>
             Compare the paths.<br />
             <span>Let the results decide.</span>

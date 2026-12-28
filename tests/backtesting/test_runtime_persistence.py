@@ -262,7 +262,7 @@ def test_shock_has_complete_payout_and_financing_nav_receipts(runtime_session):
 
 
 def test_repo_redemption_preserves_proceeds_beyond_customer_shortfall(runtime_session):
-    """H3 positive verification: unused net proceeds remain in Tier 0 checking cash."""
+    """Overdraft is used up first; surplus from the broken repo then repays it and stays in cash."""
     session = runtime_session
     run = create_run(session, initial=100_000_000_000, buffer=5_000_000_000)
     for step in range(18):
@@ -283,9 +283,11 @@ def test_repo_redemption_preserves_proceeds_beyond_customer_shortfall(runtime_se
     assert repo_payout is not None
     assert redemption.cash_delta_cents > repo_payout > 0
     cash = session.scalar(select(CashAccount).where(CashAccount.run_id == run.id))
-    assert cash.balance_cents == redemption.cash_delta_cents - repo_payout
-    assert cash.balance_cents > 0
-    assert session.scalar(select(OverdraftLiability.id).where(OverdraftLiability.run_id == run.id)) is None
+    debt = session.scalar(select(OverdraftLiability).where(OverdraftLiability.run_id == run.id))
+    assert debt.borrowed_cents == debt.repaid_principal_cents == 5_000_000_000  # default limit
+    assert debt.outstanding_principal_cents == 0 and debt.financing_cost_cents > 0
+    assert cash.balance_cents == (redemption.cash_delta_cents - repo_payout
+                                  - debt.repaid_principal_cents - debt.financing_cost_cents) > 0
 
 
 def test_all_dispatches_have_equal_independent_initial_conditions(runtime_session):

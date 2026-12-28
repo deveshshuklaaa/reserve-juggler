@@ -68,9 +68,10 @@ describe('deterministic mock treasury engine', () => {
     const baseline = createEngine(); advanceEngine(baseline); advanceEngine(baseline); advanceEngine(baseline);
     expect(run.history[3].inflow_cents - baseline.history[3].inflow_cents).toBe(amount); expect(run.delayed).toHaveLength(0);
   });
-  it('compares all three strategies on identical external demand', () => {
+  it('compares all four strategies on identical external demand', () => {
     const result = backtest({ scenario: 'HIGH_WITHDRAWAL', days: 7, seed: 2026 });
-    expect(result.results.map((r) => r.strategy)).toEqual(['STATIC', 'REACTIVE', 'RESERVE_JUGGLER']);
+    expect(result.results.map((r) => r.strategy)).toEqual(['ALL_CASH', 'STATIC', 'REACTIVE', 'RESERVE_JUGGLER']);
+    expect(result.results[0]).toMatchObject({ strategy: 'ALL_CASH', sweeps: 0 });
     expect(new Set(result.results.map((r) => r.inflow_cents)).size).toBe(1);
     expect(new Set(result.results.map((r) => r.paid_outflow_cents + r.failed_payout_cents)).size).toBe(1);
     expect(result.model_evaluation).toBe(null);

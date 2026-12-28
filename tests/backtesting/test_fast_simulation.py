@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 from app.persistence.models import OrganizerObservation,SimulationRun,LedgerEntry
-from app.services.treasury_adapter import forecast_history_scope,get_hourly_forecasts_from_db,get_information_cutoff
+from app.services.treasury_adapter import RUNTIME_FORECAST_MODEL,forecast_history_scope,get_hourly_forecasts_from_db,get_information_cutoff
 from app.services.run_service import create_simulation_run,advance_simulation_run
 from app.services.hourly_engine import execute_hourly_step
 from app.v1_contracts import CreateRunRequest,AdvanceRequest
@@ -22,7 +22,7 @@ def test_incremental_forecasts_equal_full_original_history(runtime_session,delay
             at=datetime(2026,1,1)+timedelta(hours=hours)
             cutoff=get_information_cutoff(at,delay)
             history=list(s.scalars(select(OrganizerObservation).where(OrganizerObservation.dataset_id==dataset_id,OrganizerObservation.timestamp<=cutoff).order_by(OrganizerObservation.timestamp)))
-            expected=forecast_hourly_cashflows(history,as_of=at,horizon_hours=15,start_at=at,model_version='hourly-seasonal-naive-v1')
+            expected=forecast_hourly_cashflows(history,as_of=at,horizon_hours=15,start_at=at,model_version=RUNTIME_FORECAST_MODEL)
             actual=get_hourly_forecasts_from_db(s,dataset_id,at,horizon_hours=15,publication_delay_seconds=delay)
             assert [p.model_dump(exclude={'time_basis'}) for p in actual]==[p.model_dump(exclude={'time_basis'}) for p in expected.points]
     assert '_rj_forecast_history' not in s.info

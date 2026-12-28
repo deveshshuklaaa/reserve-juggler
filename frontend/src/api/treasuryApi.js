@@ -5,6 +5,7 @@ export { ApiError };
 
 export function normalizeStrategyToBackend(name) {
   const map = {
+    ALL_CASH: 'ALL_CASH',
     STATIC: 'STATIC',
     STATIC_RESERVE: 'STATIC',
     REACTIVE: 'REACTIVE',
@@ -16,6 +17,7 @@ export function normalizeStrategyToBackend(name) {
 
 export function normalizeStrategyToFrontend(name) {
   const map = {
+    ALL_CASH: 'ALL_CASH',
     STATIC: 'STATIC',
     STATIC_RESERVE: 'STATIC',
     REACTIVE: 'REACTIVE',
@@ -92,7 +94,7 @@ export function sanitizeCreateRun(body = {}) {
 export function sanitizeBacktestRequest(body = {}) {
   const rawStrategies = Array.isArray(body.strategies) && body.strategies.length > 0
     ? body.strategies
-    : ['STATIC', 'REACTIVE', 'RESERVE_JUGGLER'];
+    : ['ALL_CASH', 'STATIC', 'REACTIVE', 'RESERVE_JUGGLER'];
   const strategies = rawStrategies.map(normalizeStrategyToBackend);
   return { strategies, days: body.days ?? 7, retain_runs: true };
 }

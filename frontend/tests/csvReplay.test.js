@@ -93,7 +93,7 @@ describe('imported CSV mock replay', () => {
       initial_checking_cents: 900000000, initial_vault_cents: 120000000 };
     const result = backtest(input, { vault_rate_bps: 725, lock_steps: 2 });
     expect(result).toMatchObject({ scenario: 'NORMAL', duration_steps: 9, label: 'Imported cash-flow replay', input_source: { type: 'CSV' } });
-    expect(result.results).toHaveLength(3);
+    expect(result.results).toHaveLength(4);
     for (const strategy of result.results) {
       expect(strategy.history[0]).toMatchObject({ checking_cents: 900000000, vault_cents: 120000000 });
       expect(strategy).toMatchObject({ inflow_cents: 80000, paid_outflow_cents: 60000, duration_steps: 9 });

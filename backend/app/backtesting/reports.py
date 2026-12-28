@@ -20,8 +20,9 @@ from .contracts import (
 from .runtime import RUNTIME_SHA, SharedRuntimeFactory, RuntimeReceiptUnavailable, read_hour_receipt
 from .service import BacktestService, ORGANIZER_SHA256, summarize_receipts
 
-PUBLIC_STRATEGIES = {"STATIC":"STATIC_RESERVE", "REACTIVE":"REACTIVE_RESERVE",
+PUBLIC_STRATEGIES = {"ALL_CASH":"ALL_CASH", "STATIC":"STATIC_RESERVE", "REACTIVE":"REACTIVE_RESERVE",
                      "RESERVE_JUGGLER":"RESERVE_JUGGLER"}
+INTERNAL_STRATEGIES = {public: internal for internal, public in PUBLIC_STRATEGIES.items()}
 
 
 class FrontendFinancialMetrics(FinancialMetrics):

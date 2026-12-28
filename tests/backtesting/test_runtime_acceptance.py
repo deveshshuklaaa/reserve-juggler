@@ -103,7 +103,10 @@ def test_real_emergency_sale_separates_market_pnl_slippage_and_debt(runtime_sess
     session = runtime_session
     run, position = funded_market_position(session, instrument)
     run.policy_json = dict(run.policy_json, allow_bond_liquidation=True,
-                           allow_emergency_equity_liquidation=True)
+                           allow_emergency_equity_liquidation=True,
+                           # Holdings are sold only once the borrowing limit is used up.
+                           allow_overdraft=residual_borrowing,
+                           max_overdraft_cents=999_999 if residual_borrowing else 0)
     session.flush()
     execute_persisted_hour(session, run.id, 0)
     row = session.scalar(select(OrganizerObservation).where(
