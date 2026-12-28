@@ -12,19 +12,19 @@ The pseudorandom stream is derived only from seed and external-event step. Strat
 
 Each interval produces deposits, incoming merchant settlements and customer payouts. Signs come from explicit direction. HIGH_WITHDRAWAL multiplies withdrawal demand; LOW_DEPOSIT reduces deposits; SETTLEMENT_DELAY defers a configured fraction of incoming receipts and releases the same cents later; LIQUIDITY_SHOCK adds one outflow at the effective step; NORMAL restores future baseline generation. Historical shocks are retained. A newer effective event supersedes an earlier active flow regime.
 
-Scheduling does not change checking. Only advancing applies external flows and policy decisions. Scenarios report scheduled/active/completed (or superseded) status. Requested payout demand is recorded separately from funded actual outflows. Failed payouts are counted and never recorded as successfully paid transactions.
+Scheduling does not change checking. Only advancing applies external flows and policy decisions. Scenarios report scheduled/active/completed (or superseded) status. Requested payout demand is recorded separately from funded actual outflows. Unpaid withdrawals are never recorded as paid: they carry into the next step, are paid before anything else, and are charged at 1% a day of what is owed until paid.
 
 ## Ledger and vault terms
 
 All money is integer cents. Each vault position carries its own original rate, maturity and early-exit terms. Simple ACT/365 interest accrues with a BigInt fractional-cent remainder. It is credited to realized earnings only when principal and interest mature into checking. New policy settings cannot change existing positions.
 
-Early redemption uses eligible original terms, forfeits accrued interest and deducts the original principal penalty. The simplified mock redeems whole positions. Locked positions without early-exit permission are unavailable. Emergency credit has a $10M cap; borrowing has a simplified one-basis-point charge per interval. Unfunded borrowing costs increase liabilities. No debt repayment policy is modeled. Unfunded payouts create explicit failure events rather than negative available checking.
+Early redemption uses eligible original terms, forfeits accrued interest and deducts the original principal penalty. The simplified mock redeems whole positions. Locked positions without early-exit permission are unavailable. Shortfalls are funded from cash, then an overdraft capped at ₹1 crore at 12% a year, then by breaking positions that allow it. Unfunded borrowing costs increase liabilities, and spare cash repays the loan after customers are paid. Unfunded payouts create explicit failure events rather than negative available checking.
 
 Conservation is tested at each step:
 
 `checking + remaining vault principal − outstanding borrowing = initial principal + external inflows − funded payouts + realized interest − redemption penalties − borrowing costs`
 
-Accrued, unrealized interest is disclosed separately and is not included in principal allocation. Cash sweeps and redemptions do not independently create profit. Net benefit is realized interest minus penalties and borrowing costs; it is a demonstration metric, not an incremental benefit against a counterfactual.
+Accrued, unrealized interest is disclosed separately and is not included in principal allocation. Cash sweeps and redemptions do not independently create profit. Net benefit is realized interest minus penalties, borrowing costs and charges for unpaid withdrawals (the last is a score deduction, not a cash cost); it is a demonstration metric, not an incremental benefit against a counterfactual.
 
 ## Baseline and policies
 

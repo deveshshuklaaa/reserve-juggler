@@ -125,6 +125,9 @@ overdraft_ledger_entry_ids, automatic_retry=false.
 | Some, not all, paid | PARTIALLY_EXECUTED | PARTIALLY_PAID |
 | None paid | FAILED | UNPAID |
 
+Superseded: unpaid requests are now retried and charged (automatic_retry=true); see
+"Unpaid withdrawals" in BACKTEST_SERVICE_CONTRACT.md. As recorded at this checkpoint:
+
 An unpaid request has no cash leg, no invented overdraft liability and no
 financing charge on its unpaid portion. It remains an unresolved customer
 payment instruction in its persisted receipt, not a funded payment.

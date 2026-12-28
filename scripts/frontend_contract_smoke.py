@@ -71,7 +71,8 @@ DIRECTIONS = ("INFLOW", "OUTFLOW")
 ARENA_FLAT_METRICS = (
     "realized_interest_cents", "average_checking_cents", "penalties_cents",
     "borrowing_costs_cents", "borrowing_outstanding_cents", "reserve_breaches",
-    "emergency_events", "failed_payouts", "failed_payout_cents", "sweeps",
+    "emergency_events", "failed_payouts", "failed_payout_cents",
+    "unpaid_outstanding_cents", "unpaid_charge_cents", "sweeps",
     "net_benefit_cents", "inflow_cents", "paid_outflow_cents",
 )
 # FinancialMetrics fields required by the published contract.
@@ -79,7 +80,8 @@ CONTRACT_METRICS = (
     "realized_interest_cents", "accrued_interest_cents", "average_checking_cents",
     "average_vault_cents", "redemption_penalties_cents",
     "emergency_borrowing_cost_cents", "emergency_events", "reserve_breaches",
-    "failed_payouts", "unpaid_cents", "net_benefit_cents",
+    "failed_payouts", "unpaid_cents", "unpaid_outstanding_cents",
+    "unpaid_charge_cents", "net_benefit_cents",
 )
 
 ICONS = {"PASS": "[PASS]", "FAIL": "[FAIL]", "SKIP": "[SKIP]"}

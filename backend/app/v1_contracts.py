@@ -36,6 +36,12 @@ class Scenario(str, Enum):
     LIQUIDITY_SHOCK = "LIQUIDITY_SHOCK"
 
 
+# Judgement call, not an organizer figure or a legal rate: what one day of keeping a
+# customer waiting costs a strategy's score. About 30 times the 12% a year overdraft,
+# so leaving customers unpaid never looks cheaper than borrowing to pay them.
+DEFAULT_UNPAID_CHARGE_BPS_PER_DAY = 100
+
+
 class TreasuryPolicy(ContractModel):
     risk_percentile: float = Field(default=0.95, gt=0, lt=1, allow_inf_nan=False)
     operational_buffer_cents: Cents = 50000000
@@ -49,6 +55,7 @@ class TreasuryPolicy(ContractModel):
     allow_overdraft: bool = Field(default=True, strict=True)
     max_overdraft_cents: int = Field(default=5000000000, strict=True, ge=0, le=9007199254740991)
     publication_delay_seconds: int = Field(default=0, strict=True, ge=0, le=2147483647)
+    unpaid_charge_bps_per_day: BasisPoints = DEFAULT_UNPAID_CHARGE_BPS_PER_DAY
 
     @model_validator(mode="after")
     def overdraft_policy(self):
@@ -152,6 +159,7 @@ class PolicyPatch(ContractModel):
     allow_overdraft: bool | None = Field(default=None, strict=True)
     max_overdraft_cents: int | None = Field(default=None, strict=True, ge=0, le=9007199254740991)
     publication_delay_seconds: int | None = Field(default=None, strict=True, ge=0, le=2147483647)
+    unpaid_charge_bps_per_day: BasisPoints | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -338,6 +346,8 @@ class AggregatesSnapshot(ContractModel):
     total_realized_returns_cents: int = Field(strict=True)
     total_unrealized_returns_cents: int = Field(strict=True)
     net_financial_benefit_cents: int = Field(strict=True)
+    unpaid_outstanding_cents: Cents = 0
+    unpaid_charge_cents: Cents = 0
     checking_cents: Cents
     required_reserve_cents: Cents
     deployable_surplus_cents: Cents
@@ -418,6 +428,8 @@ class FinancialMetrics(ContractModel):
     reserve_breaches: Step
     failed_payouts: Step
     unpaid_cents: Cents
+    unpaid_outstanding_cents: Cents
+    unpaid_charge_cents: Cents
     net_benefit_cents: int = Field(strict=True)
 
 

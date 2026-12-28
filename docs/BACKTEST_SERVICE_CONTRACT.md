@@ -256,6 +256,25 @@ economic benefit = realized interest + change in accrued interest
 closing NAV - opening NAV - customer delta = economic benefit
 ~~~
 
+### Unpaid withdrawals
+
+Whatever cannot be funded carries into the next hour. It is paid from opening cash
+before anything is invested, and again with that hour's requests before any loan
+is repaid. Oldest requests are paid first.
+
+~~~text
+closing owed = opening owed + new requests - paid
+hour's charge = closing owed x unpaid_charge_bps_per_day / 240,000, rounded up
+net benefit  = economic benefit - charges
+~~~
+
+The charge is a deduction from the strategy's result. It is not cash, not a bank
+liability and not in NAV. The default, 100 bps (1%) a day, is a judgement call, not
+an organizer figure or a legal rate; set unpaid_charge_bps_per_day in the policy to
+change it. The amount owed is reported beside NAV because deposits are not booked
+as liabilities either. failed_payouts counts hours that END with anyone unpaid.
+Hours recorded before retries existed (automatic_retry=false) carry nothing over.
+
 When accrued income realizes, report realized interest and reduce the accrued
 stock: it is not earned twice. When a marked asset is sold, reduce its unrealized
 P&L stock and report gross realized P&L: a previously recognized gain is not earned
@@ -508,7 +527,11 @@ REACTIVE_RESERVE; RESERVE_JUGGLER is unchanged. Legacy FinancialMetrics mappings
   This is a deprecated transport alias, not a generic vault execution model.
 - redemption_penalties_cents <- contractual + liquidation costs.
 - emergency_borrowing_cost_cents <- incurred borrowing cost.
-- unpaid_cents <- actual unpaid customer payouts, NEVER outstanding borrowing.
+- unpaid_cents <- withdrawals not paid when due, whether or not they were paid
+  later, NEVER outstanding borrowing. Each request counts once, not once per hour.
+- unpaid_outstanding_cents <- withdrawals still unpaid at the end of the window.
+- unpaid_charge_cents <- total charge for unpaid withdrawals, already deducted
+  from net_benefit_cents. See "Unpaid withdrawals" below.
   Debt and unpaid financing expense remain separate accounting fields.
 - Other matching shared metrics retain their existing names and meanings.
 
@@ -645,7 +668,8 @@ realized_interest_cents, accrued_interest_cents,
 average_checking_cents, average_vault_cents,
 redemption_penalties_cents, emergency_borrowing_cost_cents,
 emergency_events, reserve_breaches, failed_payouts,
-unpaid_cents, net_benefit_cents
+unpaid_cents, unpaid_outstanding_cents, unpaid_charge_cents,
+net_benefit_cents
 ~~~
 
 AccountingTotals contains exactly:
@@ -654,7 +678,7 @@ AccountingTotals contains exactly:
 realized_interest_cents, average_checking_cents, average_invested_cents,
 penalties_cents, borrowing_costs_cents, borrowing_outstanding_cents,
 reserve_breaches, emergency_events, failed_payouts, unpaid_payouts_cents,
-sweeps, net_benefit_cents, contractual_penalties_cents,
+unpaid_outstanding_cents, unpaid_charge_cents, sweeps, net_benefit_cents, contractual_penalties_cents,
 liquidation_losses_cents, transaction_costs_cents, realized_market_pnl_cents,
 accrued_interest_cents, unrealized_market_pnl_cents,
 unpaid_borrowing_costs_cents, ending_net_asset_value_cents,

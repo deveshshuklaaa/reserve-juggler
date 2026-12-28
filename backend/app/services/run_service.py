@@ -32,7 +32,7 @@ from app.persistence.models import (
     TreasuryDecision as DbTreasuryDecision,
 )
 from app.persistence.repositories import configuration_identity
-from app.services.accounting import aggregate_acquisition_price, financial_performance, market_cost_basis
+from app.services.accounting import aggregate_acquisition_price, financial_performance, market_cost_basis, unpaid_withdrawals
 from treasury_intelligence.instrument_economics import percentage_cost_cents
 from app.services.hourly_engine import StepConflictError, execute_hourly_step
 from app.services.treasury_adapter import (
@@ -258,6 +258,8 @@ def get_simulation_snapshot(session: Session, run_id: UUID) -> SimulationSnapsho
 
     latest_dec = session.scalar(select(DbTreasuryDecision).where(
         DbTreasuryDecision.run_id == run.id, DbTreasuryDecision.step == run.current_step))
+    unpaid_outstanding, unpaid_charge = unpaid_withdrawals(latest_dec)
+    net_benefit -= unpaid_charge
     req_reserve = latest_dec.required_reserve_cents if latest_dec is not None else policy_obj.minimum_liquid_reserve_cents
     deployable_surplus = max(0, cash_acc.balance_cents - req_reserve)
 
@@ -359,6 +361,8 @@ def get_simulation_snapshot(session: Session, run_id: UUID) -> SimulationSnapsho
             "total_realized_returns_cents": realized_returns,
             "total_unrealized_returns_cents": tier1_accrued + tier2_unrealized + tier3_unrealized,
             "net_financial_benefit_cents": net_benefit,
+            "unpaid_outstanding_cents": unpaid_outstanding,
+            "unpaid_charge_cents": unpaid_charge,
             "checking_cents": cash_acc.balance_cents,
             "required_reserve_cents": req_reserve,
             "deployable_surplus_cents": deployable_surplus,

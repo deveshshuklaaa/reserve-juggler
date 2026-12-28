@@ -16,6 +16,7 @@ from app.persistence.models import (
     LiquidityBreach, OrganizerObservation, OverdraftLiability, OverdraftMovement,
     PortfolioValuation, PositionValuation, SimulationRun, TreasuryDecision,
 )
+from app.services.accounting import unpaid_withdrawals
 from app.services.hourly_engine import execute_hourly_step
 from .contracts import STRATEGIES, EngineState, HourReceipt
 from .protocol import DecisionFrame, EngineCapabilities, ExecutionFrame, HourlyRun, RunSpec
@@ -191,7 +192,7 @@ def _valuation(session, run_id, timestamp):
     return rows[0]
 
 
-def _state(session, run_id, valuation):
+def _state(session, run_id, valuation, unpaid_outstanding_cents):
     pos_vals = session.execute(
         select(PositionValuation.unrealized_pnl_cents).where(
             PositionValuation.run_id == run_id, PositionValuation.valued_at == valuation.valued_at
@@ -223,6 +224,7 @@ def _state(session, run_id, valuation):
         accrued_interest_cents=valuation.tier1_value_cents - valuation.tier1_principal_cents,
         unrealized_market_pnl_cents=unrealized_mkt_pnl,
         net_asset_value_cents=valuation.net_portfolio_value_cents,
+        unpaid_outstanding_cents=unpaid_outstanding_cents,
     )
 
 
@@ -267,6 +269,10 @@ def read_hour_receipt(session: Session, run_id: UUID, step: int) -> HourReceipt:
         expected_paid_outflow = payout_info.get("executed_amount_cents", decision.expected_outflow_cents)
         unpaid_payout_amount = payout_info.get("unpaid_amount_cents", 0)
         payout_status = payout_info.get("status")
+        due = expected_paid_outflow + unpaid_payout_amount
+        if (payout_info.get("requested_amount_cents", due) != due
+                or due != decision.expected_outflow_cents + payout_info.get("carried_over_cents", 0)):
+            raise RuntimeReceiptUnavailable("Amount due must be new requests plus what earlier hours left unpaid")
         failed_count = 1 if (payout_status in ("FAILED", "PARTIALLY_EXECUTED") or unpaid_payout_amount > 0) else 0
     else:
         expected_paid_outflow = decision.expected_outflow_cents
@@ -315,7 +321,18 @@ def read_hour_receipt(session: Session, run_id: UUID, step: int) -> HourReceipt:
         if m.kind == "FINANCING_COST" and m.cash_delta_cents != 0:
             raise RuntimeReceiptUnavailable("Financing cost movement must have zero cash delta")
 
-    initial, closing = _state(session, run.id, previous), _state(session, run.id, current)
+    previous_decision = session.scalar(select(TreasuryDecision).where(
+        TreasuryDecision.run_id == run.id, TreasuryDecision.step == step - 1))
+    owed_before, charged_before = unpaid_withdrawals(previous_decision)
+    owed_after, charged_after = unpaid_withdrawals(decision)
+    if (payout_info or {}).get("carried_over_cents", 0) != owed_before:
+        raise RuntimeReceiptUnavailable("Unpaid withdrawals from the previous hour were not carried over")
+    if charged_after - charged_before != (payout_info or {}).get("unpaid_charge_cents", 0):
+        raise RuntimeReceiptUnavailable("Charges for unpaid withdrawals do not add up")
+    # Oldest requests are paid first, so only new ones can become newly unpaid.
+    newly_unpaid = min(unpaid_payout_amount, decision.expected_outflow_cents)
+    initial = _state(session, run.id, previous, owed_before)
+    closing = _state(session, run.id, current, owed_after)
     cash = session.scalar(select(CashAccount).where(CashAccount.run_id == run.id))
     if step == run.current_step and (cash is None or cash.balance_cents != closing.checking_cents):
         raise RuntimeReceiptUnavailable("Latest valuation and cash account disagree")
@@ -340,7 +357,8 @@ def read_hour_receipt(session: Session, run_id: UUID, step: int) -> HourReceipt:
         transaction_costs_cents=tx_costs,
         borrowing_costs_cents=borrowing_costs, paid_borrowing_costs_cents=paid_borrowing_costs,
         reserve_breaches=len(breaches), emergency_events=len(breaches),
-        failed_payouts=failed_count, unpaid_payouts_cents=unpaid_payout_amount,
+        failed_payouts=failed_count, unpaid_payouts_cents=newly_unpaid,
+        unpaid_charge_cents=charged_after - charged_before,
         sweeps=sum(m.kind == "INVESTMENT" for m in movements),
         event_ids=tuple(f"{type(row).__name__}:{row.id}" for row in
                         (*ledgers, *movements, *loans, *breaches, decision, current, *pos_vals_curr)),

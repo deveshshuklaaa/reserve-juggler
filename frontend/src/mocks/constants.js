@@ -19,3 +19,6 @@ export const DEFAULT_RUN = Object.freeze({ seed: 2026, duration_steps: 192, step
 // The engine's overdraft rate, and the number of 15-minute steps in a year.
 export const OVERDRAFT_APR_BPS = 1200;
 export const STEPS_PER_YEAR = 35040;
+// The engine's default charge for each day customers wait: 1% of what they are owed.
+export const UNPAID_CHARGE_BPS_PER_DAY = 100;
+export const STEPS_PER_DAY = 96;

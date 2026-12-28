@@ -126,6 +126,8 @@ class EngineState(Contract):
     accrued_interest_cents: Money
     unrealized_market_pnl_cents: Money
     net_asset_value_cents: Money
+    # Owed to customers, not to a lender: reported beside NAV, never deducted from it.
+    unpaid_outstanding_cents: Cash = 0
 
     @model_validator(mode="after")
     def balance_sheet(self):
@@ -155,8 +157,9 @@ class HourReceipt(Contract):
     paid_borrowing_costs_cents: Cash
     reserve_breaches: Count
     emergency_events: Count
-    failed_payouts: Count
-    unpaid_payouts_cents: Cash
+    failed_payouts: Count  # 1 when any customer is still unpaid at the close
+    unpaid_payouts_cents: Cash  # NEWLY unpaid this hour, so hours can be added up
+    unpaid_charge_cents: Cash = 0
     sweeps: Count
     event_ids: tuple[str, ...]
 
@@ -179,13 +182,16 @@ class HourReceipt(Contract):
                    - fees - self.borrowing_costs_cents)
         if b.net_asset_value_cents - a.net_asset_value_cents - self.customer_cash_delta_cents != benefit:
             raise ValueError("Economic result does not reconcile to NAV excluding customer flows")
+        if b.unpaid_outstanding_cents > a.unpaid_outstanding_cents + self.unpaid_payouts_cents:
+            raise ValueError("Amount still owed to customers does not reconcile with newly unpaid requests")
         if len(set(self.event_ids)) != len(self.event_ids) or any(not key.strip() for key in self.event_ids):
             raise ValueError("Audit event IDs must be nonblank and unique")
         deltas = (self.customer_cash_delta_cents, self.investment_cash_delta_cents,
                   self.financing_cash_delta_cents, self.realized_interest_cents,
                   self.realized_market_pnl_cents, fees, self.borrowing_costs_cents,
                   self.paid_borrowing_costs_cents, self.reserve_breaches,
-                  self.emergency_events, self.failed_payouts, self.unpaid_payouts_cents, self.sweeps)
+                  self.emergency_events, self.failed_payouts, self.unpaid_payouts_cents,
+                  self.unpaid_charge_cents, self.sweeps)
         if not self.event_ids and (a != b or any(deltas)):
             raise ValueError("Financial changes and counted events require audit event IDs")
         return self
@@ -206,7 +212,9 @@ class AccountingTotals(Contract):
     reserve_breaches: Count
     emergency_events: Count
     failed_payouts: Count
-    unpaid_payouts_cents: Cash
+    unpaid_payouts_cents: Cash  # went unpaid when due, whether or not paid later
+    unpaid_outstanding_cents: Cash  # still unpaid at the end
+    unpaid_charge_cents: Cash
     sweeps: Count
     net_benefit_cents: Money
     # Honest supplementary accounting: no debt draw or market gain disguised as interest.
@@ -227,7 +235,8 @@ class AccountingTotals(Contract):
             raise ValueError("Total penalties must retain separate contractual and liquidation costs")
         expected = (self.realized_interest_cents + self.accrued_interest_cents
                     + self.realized_market_pnl_cents + self.unrealized_market_pnl_cents
-                    - self.penalties_cents - self.transaction_costs_cents - self.borrowing_costs_cents)
+                    - self.penalties_cents - self.transaction_costs_cents - self.borrowing_costs_cents
+                    - self.unpaid_charge_cents)
         if self.net_benefit_cents != expected:
             raise ValueError("Net benefit must include P&L and all incurred costs, not borrowing principal")
         return self
@@ -284,6 +293,7 @@ class ComparisonResult(Contract):
         for item in self.results:
             if tuple(p.timestamp for p in item.history) != expected_times:
                 raise ValueError("History must contain exactly one closing point for each source hour")
-            if item.ending_net_asset_value_cents - self.initial_capital_cents - item.customer_cash_delta_cents != item.net_benefit_cents:
+            if (item.ending_net_asset_value_cents - self.initial_capital_cents - item.customer_cash_delta_cents
+                    - item.unpaid_charge_cents != item.net_benefit_cents):
                 raise ValueError("Net benefit must reconcile with the comparison's initial capital")
         return self

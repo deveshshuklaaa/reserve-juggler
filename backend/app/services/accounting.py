@@ -22,6 +22,23 @@ def financial_performance(session, run, net_asset_value_cents):
     return repo_income+realized_market, net_asset_value_cents-run.initial_cash_cents-customer_delta
 
 
+def unpaid_withdrawals(decision):
+    """(still owed to customers, total charged for it so far) after a decision's hour.
+
+    Hours recorded before retries existed dropped what they could not pay, so
+    nothing carries over from them.
+    """
+    payout = ((decision.decision_details_json or {}).get("payout") or {}) if decision is not None else {}
+    if not payout.get("automatic_retry"):
+        return 0, 0
+    return payout["unpaid_amount_cents"], payout["unpaid_charge_total_cents"]
+
+
+def unpaid_charge_cents(owed_cents, bps_per_day):
+    """One hour's charge on money customers are still waiting for, rounded up."""
+    return -(-owed_cents * bps_per_day // 240000)
+
+
 def aggregate_acquisition_price(positions):
     """A mixed-lot portfolio has no single acquisition index; never invent one."""
     prices = {p.acquisition_price_index for p in positions if p.status == "OPEN"}

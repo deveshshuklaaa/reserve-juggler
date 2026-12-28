@@ -34,6 +34,8 @@ class FrontendFinancialMetrics(FinancialMetrics):
     redemption_penalties_cents: Cash
     emergency_borrowing_cost_cents: Cash
     unpaid_cents: Cash
+    unpaid_outstanding_cents: Cash
+    unpaid_charge_cents: Cash
     net_benefit_cents: Money
 
     @field_validator("*", mode="after")
@@ -102,6 +104,8 @@ def frontend_metrics(summary: AccountingMetrics) -> FrontendFinancialMetrics:
         reserve_breaches=summary.reserve_breaches,
         failed_payouts=summary.failed_payouts,
         unpaid_cents=summary.unpaid_payouts_cents,
+        unpaid_outstanding_cents=summary.unpaid_outstanding_cents,
+        unpaid_charge_cents=summary.unpaid_charge_cents,
         net_benefit_cents=summary.net_benefit_cents,
     )
 
