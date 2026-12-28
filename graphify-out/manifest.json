@@ -258,15 +258,15 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798489033.2249072,
-    "seen": 1798489036.512205,
-    "ast_hash": "8e06ee82ad10c08d7fb80434ce487035",
+    "mtime": 1798489657.1246173,
+    "seen": 1798489798.8431768,
+    "ast_hash": "651f125c4bd9d2e58cb2e97299a2d555",
     "semantic_hash": ""
   },
   "backend/requirements.txt": {
-    "mtime": 1798313150.1760879,
-    "seen": 1798467064.9882495,
-    "ast_hash": "f666f350defcfd0f73e6348de539f2fe",
+    "mtime": 1798489509.6961954,
+    "seen": 1798489798.843178,
+    "ast_hash": "67c4bdad67bb0a84dac3756c217105c6",
     "semantic_hash": ""
   },
   "contracts/openapi.yaml": {
@@ -276,9 +276,9 @@
     "semantic_hash": ""
   },
   "docker-compose.yml": {
-    "mtime": 1798313150.1766844,
-    "seen": 1798467064.987852,
-    "ast_hash": "ef7c15b1b2f5715c3590ed81b45e8022",
+    "mtime": 1798489509.6969037,
+    "seen": 1798489798.8399787,
+    "ast_hash": "a21ed7efc53694ef76669280014381f1",
     "semantic_hash": ""
   },
   "docs/MEMBER_2_SPEC.md": {
@@ -1641,6 +1641,18 @@
     "mtime": 1798488542.9214318,
     "seen": 1798489036.5128572,
     "ast_hash": "782af54556554a48e98beebe1a96763b",
+    "semantic_hash": ""
+  },
+  "backend/app/setup_database.py": {
+    "mtime": 1798489509.6612391,
+    "seen": 1798489798.8398814,
+    "ast_hash": "ed1b891d9b904e8da4b7c709a03d093f",
+    "semantic_hash": ""
+  },
+  "tests/backend/test_setup_database.py": {
+    "mtime": 1798489657.107311,
+    "seen": 1798489798.8419437,
+    "ast_hash": "f048f3929f6b6eafacf845c1baae4110",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {
