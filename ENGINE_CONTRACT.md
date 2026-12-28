@@ -75,7 +75,7 @@ use `/api/v1/openapi.json` or `/docs`.
 
 ## Shared financial and data conventions
 
-- USD amounts: strict integer cents, nonnegative unless explicitly signed.
+- INR amounts: strict integer paise, nonnegative unless explicitly signed.
   Monetary storage uses signed 64-bit `BIGINT`; no dollar floats enter v1.
 - Rates: strict integer basis points. Policy contract range is 0–10000;
   `risk_percentile` is a dimensionless number strictly between 0 and 1.

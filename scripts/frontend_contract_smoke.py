@@ -504,10 +504,10 @@ def check_create(smoke: Smoke, name: str, args, base: str, created: dict) -> Non
             fail(f"RunCreated.checking_cents {balance} != the requested initial "
                  f"cash {args.initial_cash_cents}")
         smoke.note(f"initial checking balance confirmed at "
-                   f"${balance / 100:,.2f} ({balance} integer cents)")
+                   f"₹{balance / 100:,.2f} ({balance} integer cents)")
     else:
         smoke.note("RunCreated response carries no checking_cents; the checklist "
-                   "demo evidence expects the initial $20,000,000 balance there")
+                   "demo evidence expects the initial ₹2,00,00,000 balance there")
     vault = created.get("vault_locked_cents")
     if vault is not None and not nonneg_cents(vault):
         fail(f"RunCreated.vault_locked_cents {vault!r} must be nonnegative "
@@ -566,7 +566,7 @@ def check_snapshot(smoke: Smoke, name: str, args, base: str,
     audit_snapshot_contract_extras(smoke, created["run_id"], data)
     balance = data.get("checking_cents")
     smoke.note(f"root snapshot: step {data['step']}, checking balance "
-               f"${balance / 100:,.2f} at {data['timestamp']}")
+               f"₹{balance / 100:,.2f} at {data['timestamp']}")
 
 
 def run_path(base: str, run_id: str, resource: str = "") -> str:
@@ -1019,7 +1019,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--initial-cash-cents", type=money,
                         default=2_000_000_000,
                         help="initial checking cash in integer cents "
-                             "(default 2000000000 = $20,000,000)")
+                             "(default 2000000000 = ₹2,00,00,000)")
     parser.add_argument("--duration-steps", type=int, default=192,
                         help="run duration steps (default 192 = 2 days of "
                              "15-minute steps)")
@@ -1107,7 +1107,7 @@ def main(argv=None) -> int:
     print(f"  base URL     : {base} {'(in-process TestClient)' if args.in_process else ''}")
     print(f"  mode         : {'mock fixtures tolerated' if args.allow_mock else 'REAL BACKEND REQUIRED'}")
     print(f"  initial cash : {args.initial_cash_cents} cents "
-          f"(${args.initial_cash_cents / 100:,.2f})")
+          f"(₹{args.initial_cash_cents / 100:,.2f})")
     print(f"  seed         : {args.seed}   scenario: {args.scenario}")
 
     smoke.run("1. GET /health", lambda: check_health(smoke, "1. GET /health",

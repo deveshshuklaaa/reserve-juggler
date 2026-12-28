@@ -216,15 +216,21 @@ class OrganizerDatasetSource:
             path = Path(__file__).resolve().parents[3] / path
         return self.load_bytes(path.read_bytes())
 
-    def load_bytes(self, raw: bytes, *, ignore_trailing_empty: bool = False) -> OrganizerDataset:
-        """Validate an immutable byte snapshot; uploads may ignore empty suffix rows."""
+    def load_bytes(self, raw: bytes, *, ignore_trailing_empty: bool = False,
+                   column_names: dict[str, str] | None = None) -> OrganizerDataset:
+        """Validate an immutable byte snapshot; uploads may ignore empty suffix rows.
+
+        ``column_names`` maps a field to the header the file uses for it.
+        """
+        names = {name: (column_names or {}).get(name, name) for name in EXPECTED_COLUMNS}
+        fields = {header: name for name, header in names.items()}
         digest = hashlib.sha256(raw).hexdigest()
         try:
             reader = csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
             header = next(reader, [])
-            if len(header) != len(EXPECTED_COLUMNS) or set(header) != set(EXPECTED_COLUMNS):
+            if len(header) != len(EXPECTED_COLUMNS) or set(header) != set(fields):
                 raise DatasetValidationError((ValidationIssue(
-                    code="SCHEMA", message=f"Expected exactly these columns: {EXPECTED_COLUMNS}"
+                    code="SCHEMA", message=f"Expected exactly these columns: {tuple(fields)}"
                 ),))
             records = [(reader.line_num, row) for row in reader]
             if ignore_trailing_empty:
@@ -246,9 +252,9 @@ class OrganizerDatasetSource:
                 issues.append(ValidationIssue(code="ROW_WIDTH", row=line, message="Malformed CSV row"))
                 continue
             try:
-                observation = HourlyObservation.model_validate(dict(zip(header, record)))
+                observation = HourlyObservation.model_validate(dict(zip((fields[name] for name in header), record)))
             except ValidationError as exc:
-                issues.extend(ValidationIssue(code="VALUE", row=line, field=str(e["loc"][0]),
+                issues.extend(ValidationIssue(code="VALUE", row=line, field=names.get(str(e["loc"][0]), str(e["loc"][0])),
                                               message=e["msg"]) for e in exc.errors())
                 continue
             timestamp = observation.timestamp

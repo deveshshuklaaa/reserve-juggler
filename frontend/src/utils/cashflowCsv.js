@@ -80,7 +80,7 @@ export function parseCsvRecords(text) {
   // Remove only the empty suffix: interior gaps must still fail validation,
   // and physical source line numbers must remain intact.
   while (records.length && records.at(-1).cells.every((cell) => cell.trim() === '')) records.pop();
-  if (records.length > MAX_ROWS + 1) fail(records[MAX_ROWS + 1].line, `a maximum of ${MAX_ROWS.toLocaleString('en-US')} cash-flow rows is supported.`);
+  if (records.length > MAX_ROWS + 1) fail(records[MAX_ROWS + 1].line, `a maximum of ${MAX_ROWS.toLocaleString('en-IN')} cash-flow rows is supported.`);
   return records;
 }
 
@@ -111,7 +111,7 @@ function parseCents(value, field, row) {
 }
 
 /**
- * Parse a local, canonical cash-flow CSV. Amounts are integer USD cents; no dollar
+ * Parse a local, canonical cash-flow CSV. Amounts are integer paise; no rupee
  * conversion or backend upload occurs here. Two or more equally spaced records
  * are required so a 15-minute or hourly input series has an explicit interval.
  */

@@ -27,7 +27,7 @@
   },
   "TreasuryContext": {
     "as_of": "2026-10-17T12:00:00Z",
-    "currency": "USD",
+    "currency": "INR",
     "checking_balance_cents": 20000000,
     "vaults": [
       {

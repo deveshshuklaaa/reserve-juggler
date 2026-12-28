@@ -368,7 +368,7 @@ def hydrate_portfolio_state(
         source_observation_timestamp=src_obs_time,
         as_of=as_of,
         native_interval_seconds=run.native_interval_seconds or 3600,
-        currency="USD",
+        currency="INR",
         cash=m1_cash,
         repo_positions=tuple(m1_repos),
         bond_positions=tuple(m1_bonds),

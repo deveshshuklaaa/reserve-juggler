@@ -2,22 +2,22 @@
 
 [![CI](https://github.com/deveshshuklaaa/reserve-juggler/actions/workflows/ci.yml/badge.svg)](https://github.com/deveshshuklaaa/reserve-juggler/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Hackathon: HackForge 2026](https://img.shields.io/badge/HackForge-2026-blueviolet.svg)](https://hackforge2026.dev)
 
-A quantitative treasury decision engine that continuously processes a synthetic transaction stream, forecasts near-term liquidity requirements, estimates forecast uncertainty, calculates a recommended liquid reserve, and determines automated capital allocations.
+A quantitative treasury decision engine that replays hourly cash flows, forecasts near-term liquidity requirements, estimates forecast uncertainty, calculates a recommended liquid reserve, and determines automated capital allocations.
 
 ---
 
 ## 1. Project Overview
 
-Submission demo: see [real-backend setup and hotfix caveats](docs/SUBMISSION_HOTFIX.md).
-The integrated prototype replays the official four-tier organizer dataset at
-native hourly resolution. Older synthetic/vault examples below are compatibility
-examples, not the authoritative historical execution model.
+The engine works on hourly cash flows, either your own CSV or the bundled sample
+dataset. See the [backend setup steps](docs/SUBMISSION_HOTFIX.md). Older
+synthetic/vault examples below are compatibility examples, not the main model.
 
 - **Project**: Reserve Juggler
-- **Hackathon**: HackForge 2026 (24-Hour Hackathon)
-- **Problem Statement**: THE RESERVE JUGGLER — The Idle Cash Problem
+- **Status**: in development as a product; it began as a hackathon prototype
+- **Currency**: Indian rupees. Amounts are integer paise; field names keep the older `_cents` and `_usd` suffixes
+- **CSV uploads**: use `deposits_inr`, `withdrawals_inr` and `net_flow_inr`. Files with `_usd` columns are rejected, because amounts are never converted
+- **Sample dataset**: its figures are treated as illustrative rupees, not converted from dollars. Its interest rates are also samples, not Indian market rates
 
 ### The Problem
 Modern digital banks and fintech platforms struggle to strike a defensible balance between immediate liquidity requirements and yield optimization. Holding excess cash in non-interest-bearing checking accounts guarantees zero shortfall risk but forfeits significant yield (the "idle cash penalty"). Conversely, over-allocating capital to yield vaults exposes the institution to costly intraday overdraft penalties, operational fire drills, or emergency liquidation fees during unexpected transaction spikes.
@@ -70,7 +70,7 @@ Detailed formulas and parameter rules are documented in [`docs/decision-engine.m
 
 ## 4. Important Limitation
 
-> **Important Limitation**: This repository is a hackathon prototype operating exclusively on synthetic transaction data and simulated banking balances. It does not connect to real customer accounts, real money movement rails, or production banking infrastructure.
+> **Important Limitation**: This version runs on sample or uploaded cash-flow history and simulated balances. It is not ready to manage real money. It does not connect to real customer accounts, real money movement rails, or production banking infrastructure.
 
 ---
 

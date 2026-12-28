@@ -3,7 +3,7 @@
   "portfolio": {
     "as_of": "2026-01-01T17:00:00",
     "timestamp_basis": "timezone_unspecified",
-    "currency": "USD",
+    "currency": "INR",
     "cash": {
       "instrument": "TIER0_CASH",
       "available_cents": 100000000,

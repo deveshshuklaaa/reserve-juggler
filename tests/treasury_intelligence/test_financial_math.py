@@ -20,7 +20,7 @@ def path(*flows, uncertainty=0):
 
 
 def context(balance=10 * MILLION, withdrawable=0):
-    return e.TreasuryContext(as_of=NOW, currency="USD", checking_balance_cents=2 * MILLION,
+    return e.TreasuryContext(as_of=NOW, currency="INR", checking_balance_cents=2 * MILLION,
         vaults=(e.VaultPosition(vault_id="locked", balance_cents=balance,
                 withdrawable_cents=withdrawable, annual_yield_bps=500,
                 withdrawal_delay_minutes=1440),))

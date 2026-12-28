@@ -1,7 +1,7 @@
 """Simulation run lifecycle and domain service.
 
 Manages:
-- Run creation with default $20M checking
+- Run creation with default ₹20M checking
 - Full four-tier snapshot generation
 - Simulation advancement with concurrency control (stale-step conflicts)
 - Scenario scheduling and application
@@ -78,7 +78,7 @@ def _get_or_load_dataset(session: Session, dataset_id: str | None = None) -> DbD
 
 def create_simulation_run(session: Session, request: CreateRunRequest, run_id: UUID | None = None,
                           *, source_start_timestamp: datetime | None = None) -> RunCreated:
-    """Creates a new simulation run with default $20 million in Tier 0 checking."""
+    """Creates a new simulation run with default ₹20 million in Tier 0 checking."""
     ds = _get_or_load_dataset(session, request.dataset_id)
     policy_dict = request.policy.model_dump(mode="json")
     policy_dict.setdefault("scenarios", [])

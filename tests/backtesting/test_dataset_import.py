@@ -18,10 +18,11 @@ from .test_checkpoint_verification import runtime_client
 def upload_csv(count=48, *, changes=None):
     source = Path(__file__).resolve().parents[2] / 'treasury_4tier_dataset.csv'
     with source.open(encoding='utf-8-sig') as stream:
-        rows = list(csv.DictReader(stream))[:count]
+        rows = [{name.replace('_usd', '_inr'): value for name, value in row.items()}
+                for row in csv.DictReader(stream)][:count]
     for index, row in enumerate(rows):
         time = datetime(2026, 2, 1) + timedelta(hours=index)
-        row.update(timestamp=str(time), deposits_usd='123.45', withdrawals_usd='23.45', net_flow_usd='99.99',
+        row.update(timestamp=str(time), deposits_inr='123.45', withdrawals_inr='23.45', net_flow_inr='99.99',
                    repo_sweep_window_open=str(time.hour == 17), repo_sweep_mature=str(time.hour == 8))
     if changes:
         rows[0].update(changes)
@@ -45,13 +46,25 @@ def test_3500_rows_and_empty_suffix_preserve_source_bytes_and_values():
 
 @pytest.mark.parametrize('changes', [
     {'timestamp': '01-02-2026 00:00'}, {'repo_sweep_window_open': 'FALSE'},
-    {'repo_sweep_mature': 'True'}, {'deposits_usd': '-1'}, {'deposits_usd': '0.001'},
-    {'deposits_usd': '1e999999'}, {'tier2_bond_price_index': 'NaN'},
+    {'repo_sweep_mature': 'True'}, {'deposits_inr': '-1'}, {'deposits_inr': '0.001'},
+    {'deposits_inr': '1e999999'}, {'tier2_bond_price_index': 'NaN'},
     {'tier2_bond_mod_duration': '0'}, {'tier3_stock_liquidation_haircut_pct': '101'},
 ])
 def test_reject_invalid_upload(changes):
     with pytest.raises(DatasetValidationError):
         validate_upload(upload_csv(changes=changes))
+
+
+def test_dollar_file_is_rejected_not_relabelled():
+    with pytest.raises(DatasetValidationError, match='US dollars') as failure:
+        validate_upload(upload_csv().replace(b'_inr', b'_usd'))
+    assert failure.value.issues[0].code == 'CURRENCY'
+
+
+def test_invalid_amount_names_the_column_in_the_file():
+    with pytest.raises(DatasetValidationError) as failure:
+        validate_upload(upload_csv(changes={'deposits_inr': '-1'}))
+    assert failure.value.issues[0].field == 'deposits_inr'
 
 
 @pytest.mark.parametrize('raw', [b'', b'\xff', b'x' * (2 * 1024 * 1024 + 1), b'"unclosed',
@@ -101,7 +114,7 @@ def test_import_idempotent_and_run_uses_exact_uploaded_source(runtime_session, r
 def test_invalid_upload_and_run_window_do_not_write(runtime_session, runtime_client):
     client, session = runtime_client, runtime_session
     before = session.scalar(select(func.count()).select_from(DatasetSource))
-    assert post_csv(client, upload_csv(changes={'deposits_usd': '-1'})).status_code == 422
+    assert post_csv(client, upload_csv(changes={'deposits_inr': '-1'})).status_code == 422
     assert client.post('/api/v1/datasets', json={}).status_code == 415
     assert post_csv(client, b'x' * (2 * 1024 * 1024 + 1)).status_code == 413
     assert session.scalar(select(func.count()).select_from(DatasetSource)) == before

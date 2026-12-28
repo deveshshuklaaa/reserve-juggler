@@ -18,13 +18,13 @@ export default function InteractiveSandbox() {
   return (
     <div className="sandbox-showcase">
       <div className="sandbox-header">
-        <span className="apple-kicker">HANDS-ON SIMULATOR</span>
+        <span className="apple-kicker">TRY IT</span>
         <h2 className="sandbox-title">
           Move the liquidity.<br />
           <span>See the trade-off.</span>
         </h2>
         <p className="sandbox-subtitle">
-          Illustrative mock: move cash flows and compare a fixed buffer with an adaptive buffer. Proposed allocations leave cash unchanged until execution.
+          Illustration only: move cash flows and compare a fixed buffer with an adaptive buffer. Proposed allocations leave cash unchanged until execution.
         </p>
       </div>
 
@@ -59,28 +59,28 @@ export default function InteractiveSandbox() {
                 className={`preset-chip ${preset === 'mild' ? 'active' : ''}`}
                 onClick={() => applyPreset('mild', -2000000)}
               >
-                -$2M Routine Outflow
+                -₹20L Routine Outflow
               </button>
               <button
                 type="button"
                 className={`preset-chip ${preset === 'moderate' ? 'active' : ''}`}
                 onClick={() => applyPreset('moderate', -6000000)}
               >
-                -$6M Spike
+                -₹60L Spike
               </button>
               <button
                 type="button"
                 className={`preset-chip ${preset === 'extreme' ? 'active' : ''}`}
                 onClick={() => applyPreset('extreme', -12000000)}
               >
-                -$12M Bank Run Surge
+                -₹1.2Cr Bank Run Surge
               </button>
               <button
                 type="button"
                 className={`preset-chip ${preset === 'inflow' ? 'active' : ''}`}
                 onClick={() => applyPreset('inflow', 8000000)}
               >
-                +$8M Capital Deposit
+                +₹80L Capital Deposit
               </button>
             </div>
           </div>
@@ -111,9 +111,9 @@ export default function InteractiveSandbox() {
             aria-label="Simulated cash flow shock slider"
           />
           <div className="slider-ticks">
-            <span>-$15M Shock</span>
-            <span>$0 Neutral</span>
-            <span>+$15M Surge</span>
+            <span>-₹1.5Cr Shock</span>
+            <span>₹0 Neutral</span>
+            <span>+₹1.5Cr Surge</span>
           </div>
         </div>
 

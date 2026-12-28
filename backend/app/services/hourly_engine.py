@@ -18,7 +18,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.services.accounting import aggregate_acquisition_price, financial_performance, market_cost_basis, open_overdrafts, repo_hourly_rates, repo_interest_cents
+from app.services.accounting import aggregate_acquisition_price, financial_performance, market_cost_basis, open_overdrafts, repo_hourly_rates, rupees, repo_interest_cents
 from app.services.market_execution import emergency_liquidate, execute_market_order, record_market_valuation, TradeRejected
 from treasury_intelligence.instrument_economics import usd_to_ledger_cents, percentage_cost_cents
 
@@ -123,7 +123,7 @@ def record_liquidity_breach(session, run, observation, step, shortfall_cents):
         source_observation_timestamp=observation.timestamp,
         occurred_at=observation.timestamp,
         shortfall_cents=shortfall_cents,
-        description=f"Unfunded payout shortfall {shortfall_cents} cents before capped emergency funding.",
+        description=f"Unfunded payout shortfall {rupees(shortfall_cents)} before capped emergency funding.",
         reference_id=f"breach-{run.id}-{step}",
     )
     session.add(breach)
@@ -250,7 +250,7 @@ def execute_hourly_step(
             action_decision = "WITHDRAW"
             decision_amount += total_credit
             decision_explanations.append(
-                f"Matured repo {r.id} principal {r.principal_cents} + {interest_cents} interest credited."
+                f"Matured repo {r.id} principal {rupees(r.principal_cents)} + {rupees(interest_cents)} interest credited."
             )
             orders_executed.append({
                 "instrument": "OVERNIGHT_REPO",
@@ -282,7 +282,7 @@ def execute_hourly_step(
         strategy_rationale = "ALL_CASH baseline: never invests, so any strategy that earns less is destroying value."
     elif active_strategy == STRATEGY_STATIC:
         req_reserve = policy_obj.base_buffer_cents
-        strategy_rationale = f"STATIC strategy: fixed buffer of {req_reserve} cents."
+        strategy_rationale = f"STATIC strategy: fixed buffer of {rupees(req_reserve)}."
     elif active_strategy == STRATEGY_REACTIVE:
         trailing_start = cutoff - timedelta(hours=24)
         recent_obs = list(
@@ -303,7 +303,7 @@ def execute_hourly_step(
             max_withdrawal + (policy_obj.base_buffer_cents // 2),
         )
         strategy_rationale = (
-            f"REACTIVE strategy: buffer set to {req_reserve} cents based on trailing 24h peak withdrawal of {max_withdrawal} cents."
+            f"REACTIVE strategy: buffer set to {rupees(req_reserve)} based on trailing 24h peak withdrawal of {rupees(max_withdrawal)}."
         )
     else:
         forecasts = get_hourly_forecasts_from_db(
@@ -327,8 +327,8 @@ def execute_hourly_step(
         calibration_reference = CALIBRATION_REFERENCE if priced_reserve else FALLBACK_CALIBRATION
         req_reserve = opt_result.decision.targets.tier0_target_cents
         strategy_rationale = (
-            f"RESERVE_JUGGLER: dynamic required reserve {req_reserve} cents. "
-            f"RESERVE_JUGGLER: canonical optimizer recommended reserve {req_reserve} cents. "
+            f"RESERVE_JUGGLER: dynamic required reserve {rupees(req_reserve)}. "
+            f"RESERVE_JUGGLER: canonical optimizer recommended reserve {rupees(req_reserve)}. "
             f"Summary action: {opt_result.summary_action}. "
             + (f"Reserve priced from {priced_reserve.nights} past nights: covers {priced_reserve.coverage:.0%} without "
                f"borrowing, {priced_reserve.repo_break_probability:.1%} modeled chance of breaking a repo."
@@ -427,7 +427,7 @@ def execute_hourly_step(
                     action_decision = "SWEEP"
                     decision_amount = sweep_cents
                     decision_explanations.append(
-                        f"Canonical optimizer executed repo sweep of {sweep_cents} cents. {strategy_rationale}"
+                        f"Canonical optimizer executed repo sweep of {rupees(sweep_cents)}. {strategy_rationale}"
                     )
                     orders_executed.append({
                         "instrument": "OVERNIGHT_REPO",
@@ -507,7 +507,7 @@ def execute_hourly_step(
             action_decision = "SWEEP"
             decision_amount = sweep_cents
             decision_explanations.append(
-                f"17:00 sweep window open. Swept {sweep_cents} cents excess cash into overnight repo. {strategy_rationale}"
+                f"17:00 sweep window open. Swept {rupees(sweep_cents)} excess cash into overnight repo. {strategy_rationale}"
             )
             orders_executed.append({
                 "instrument": "OVERNIGHT_REPO",
@@ -711,7 +711,7 @@ def execute_hourly_step(
 
             action_decision = "LIQUIDITY_WARNING"
             decision_explanations.append(
-                f"Cash deficit of {borrow_cents} cents covered via emergency overdraft."
+                f"Cash deficit of {rupees(borrow_cents)} covered via emergency overdraft."
             )
             cash_shortfall -= borrow_cents
 
@@ -930,7 +930,7 @@ def execute_hourly_step(
         executed_decision = False
         action_decision = "LIQUIDITY_WARNING"
         decision_explanations.append(
-            f"{unpaid_outflow_cents} cents remain unpaid; overdraft disabled or principal cap exhausted. "
+            f"{rupees(unpaid_outflow_cents)} remain unpaid; overdraft disabled or principal cap exhausted. "
             "No unfunded payout leg was executed; unpaid requests are not automatically retried.")
 
     # 6. Mark to Market & Valuations
@@ -1048,7 +1048,7 @@ def execute_hourly_step(
     # 7. Record Treasury Decision
     if not decision_explanations:
         decision_explanations = [
-            f"Holding cash balance of {cash_acc.balance_cents} cents. Required reserve: {req_reserve} cents. {strategy_rationale}"
+            f"Holding cash balance of {rupees(cash_acc.balance_cents)}. Required reserve: {rupees(req_reserve)}. {strategy_rationale}"
         ]
 
     details = {

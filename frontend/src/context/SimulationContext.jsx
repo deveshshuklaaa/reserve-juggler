@@ -89,7 +89,7 @@ export function SimulationProvider({ children, api = treasuryApi }) {
       return startSimulation((options) => api.createRunFromOrganizer(dataset, options));
     }
     if (dataset.format === 'organizer' || api.mode !== 'mock') {
-      return Promise.reject(new Error('Use an hourly organizer CSV in live mode, or the cash-flow template for local replay.'));
+      return Promise.reject(new Error('Use an hourly treasury CSV in live mode, or the cash-flow template for local replay.'));
     }
     return startSimulation((options) => api.createRunFromCashflows(dataset, options));
   }, [api, startSimulation]);

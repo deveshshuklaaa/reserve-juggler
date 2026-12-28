@@ -1,6 +1,6 @@
 """Size the overnight cash reserve by what a shortfall actually costs.
 
-Every dollar kept out of the repo gives up its yield. Every dollar short has to be
+Every rupee kept out of the repo gives up its yield. Every rupee short has to be
 borrowed and, once the overdraft limit is used up, forces the whole repo to be
 broken at a penalty. This picks the reserve with the lowest expected total cost,
 replaying how far the forecast missed on past nights at the same hour.

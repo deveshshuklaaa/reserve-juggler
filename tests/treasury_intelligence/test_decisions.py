@@ -31,7 +31,7 @@ def forecast(outflow=0):
 
 
 def decide(balance=1_000_000, positions=None, settings=None, flow=None):
-    context = e.TreasuryContext(as_of=NOW, currency="USD", checking_balance_cents=balance,
+    context = e.TreasuryContext(as_of=NOW, currency="INR", checking_balance_cents=balance,
                                 vaults=(vault(),) if positions is None else positions)
     original = context.model_dump_json()
     result = e.recommend_treasury_action(context, forecast() if flow is None else flow,

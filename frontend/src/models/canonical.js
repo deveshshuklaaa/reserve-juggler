@@ -25,7 +25,7 @@ export function canonicalPortfolio(portfolio) {
   object(portfolio, 'portfolio');
   validateFinancialIntegers(portfolio);
   validateTimeBasis(portfolio.as_of, portfolio.time_basis);
-  if (portfolio.currency !== 'USD') fail('expected USD portfolio');
+  if (portfolio.currency !== 'INR') fail('expected INR portfolio');
   if (portfolio.source_type === 'ORGANIZER_HISTORICAL' && portfolio.native_interval_seconds !== 3600) fail('organizer data must stay hourly');
   object(portfolio.cash, 'cash');
   object(portfolio.valuation, 'valuation');

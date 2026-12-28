@@ -7,7 +7,7 @@ export const SCENARIOS = [
 ];
 export const STRATEGIES = [
   { id: 'ALL_CASH', name: 'All cash', color: '#c08a3e', description: 'Never invests. Any strategy that finishes below this one is losing money by investing.' },
-  { id: 'STATIC', name: 'Static reserve', color: '#99a4b4', description: 'Maintains a fixed $14M cash reserve.' },
+  { id: 'STATIC', name: 'Static reserve', color: '#99a4b4', description: 'Maintains a fixed ₹1.4 crore cash reserve.' },
   { id: 'REACTIVE', name: 'Reactive reserve', color: '#4c9185', description: 'Responds to the most recent net outflow.' },
   { id: 'RESERVE_JUGGLER', name: 'Reserve Juggler', color: '#0071e3', description: 'Uses a mock forecast buffer and vault constraints.' },
 ];

@@ -24,8 +24,8 @@ describe('final real runtime integration', () => {
   it('displays only supplied real v1 balances and debt', () => {
     const four_tier={tier0:{checking_cents:100},tier1:{principal_cents:200},tier2:{market_value_cents:300},tier3:{market_value_cents:400},overdraft:{financing_cost_cents:3},aggregates:{required_reserve_cents:50,total_immediate_liquidity_cents:100,gross_assets_cents:1000,total_liabilities_cents:25,net_portfolio_value_cents:975},publication_delay_seconds:3600};
     render(<PortfolioInspector mode="real" snapshot={{four_tier}} />);
-    expect(screen.getByText('$9.75')).toBeInTheDocument();
-    expect(screen.getByText('$0.25')).toBeInTheDocument();
+    expect(screen.getByText('₹9.75')).toBeInTheDocument();
+    expect(screen.getByText('₹0.25')).toBeInTheDocument();
     expect(screen.getByText(/UNSPECIFIED/)).toBeInTheDocument();
     expect(screen.queryByText('Awaiting canonical portfolio data')).not.toBeInTheDocument();
   });

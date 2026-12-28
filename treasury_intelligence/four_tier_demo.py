@@ -246,7 +246,7 @@ def build_demo_portfolio_state(
         source_observation_timestamp=as_of,
         as_of=as_of,
         native_interval_seconds=3600,
-        currency="USD",
+        currency="INR",
         cash=cash_pos,
         repo_positions=tuple(repo_positions),
         bond_positions=tuple(bond_positions),
@@ -311,7 +311,7 @@ def run_scenario_repo_sweep(
     observations: Sequence[OrganizerHourlyObservation],
     *,
     obs_index: int = 41,  # 2026-01-02 17:00:00
-    starting_cash_cents: int = 40_000_000_000,  # $400,000,000.00
+    starting_cash_cents: int = 40_000_000_000,  # ₹400,000,000.00
     mc_scenarios: int = 50,
     seed: int = 42,
 ) -> FourTierDemoScenarioResult:
@@ -342,7 +342,7 @@ def run_scenario_repo_sweep(
     state = build_demo_portfolio_state(obs, cash_cents=starting_cash_cents)
 
     policy = FourTierTreasuryPolicy(
-        base_buffer_cents=100_000_000,  # $1,000,000 base operational buffer
+        base_buffer_cents=100_000_000,  # ₹1,000,000 base operational buffer
         uncertainty_multiplier_bps=10000,
         tolerance_bps=0,
         min_transfer_cents=100_000,
@@ -408,10 +408,10 @@ def run_scenario_repo_sweep(
     summary = (
         f"SCENARIO 1: ALLOWED REPO SWEEP AT 17:00\n"
         f"Decision Time: {as_of} (Repo Window Open: {obs.repo_sweep_window_open})\n"
-        f"Starting Cash: ${starting_cash_cents / 100:,.2f}\n"
-        f"Required Liquid Reserve: ${mc_result.required_reserve.required_reserve_cents / 100:,.2f}\n"
-        f"Surplus Cash Swept into Tier 1 Overnight Repo: ${opt_res.decision.targets.tier1_allocation_cents / 100:,.2f}\n"
-        f"Repo APY: {obs.tier1_repo_rate_apy}% | Expected Income: ${opt_res.estimated_income_cents / 100:,.2f}\n"
+        f"Starting Cash: ₹{starting_cash_cents / 100:,.2f}\n"
+        f"Required Liquid Reserve: ₹{mc_result.required_reserve.required_reserve_cents / 100:,.2f}\n"
+        f"Surplus Cash Swept into Tier 1 Overnight Repo: ₹{opt_res.decision.targets.tier1_allocation_cents / 100:,.2f}\n"
+        f"Repo APY: {obs.tier1_repo_rate_apy}% | Expected Income: ₹{opt_res.estimated_income_cents / 100:,.2f}\n"
         f"Execution: {as_of} -> Scheduled Maturity: {as_of + timedelta(hours=15)} (15 hours)\n"
         f"Status: Feasible={opt_res.decision.feasible}, Action={opt_res.summary_action}, Orders={len(opt_res.decision.orders)}"
     )
@@ -448,7 +448,7 @@ def run_scenario_repo_unavailable(
     observations: Sequence[OrganizerHourlyObservation],
     *,
     obs_index: int = 58,  # 2026-01-03 10:00:00 (10:00 business hours, history length 59 >= 39)
-    starting_cash_cents: int = 25_000_000_000,  # $250,000,000.00
+    starting_cash_cents: int = 25_000_000_000,  # ₹250,000,000.00
     mc_scenarios: int = 20,
     seed: int = 42,
 ) -> FourTierDemoScenarioResult:
@@ -535,8 +535,8 @@ def run_scenario_repo_unavailable(
     summary = (
         f"SCENARIO 2: REPO ENTRY UNAVAILABLE AT {as_of.strftime('%H:%M')}\n"
         f"Decision Time: {as_of} (Repo Window Open: {obs.repo_sweep_window_open})\n"
-        f"Starting Cash: ${starting_cash_cents / 100:,.2f}\n"
-        f"Required Reserve: ${mc_result.required_reserve.required_reserve_cents / 100:,.2f}\n"
+        f"Starting Cash: ₹{starting_cash_cents / 100:,.2f}\n"
+        f"Required Reserve: ₹{mc_result.required_reserve.required_reserve_cents / 100:,.2f}\n"
         f"Repo Investment Eligibility: STRICTLY REJECTED (Window only opens at 17:00 daily)\n"
         f"Action: {opt_res.summary_action} | Repo Orders Recommended: {len(repo_orders)}\n"
         f"Outcome: Capital safely held in operational cash; no invalid overnight sweep proposed."
@@ -574,7 +574,7 @@ def run_scenario_liquidity_shortage(
     observations: Sequence[OrganizerHourlyObservation],
     *,
     obs_index: int = 41,  # 2026-01-02 17:00:00
-    starting_cash_cents: int = 500_000_000,  # $5,000,000.00 (severely below $142.5M reserve requirement)
+    starting_cash_cents: int = 500_000_000,  # ₹5,000,000.00 (severely below ₹142.5M reserve requirement)
     mc_scenarios: int = 20,
     seed: int = 42,
 ) -> FourTierDemoScenarioResult:
@@ -658,10 +658,10 @@ def run_scenario_liquidity_shortage(
     summary = (
         f"SCENARIO 3: STRESSED LIQUIDITY SHORTAGE\n"
         f"Decision Time: {as_of}\n"
-        f"Immediate Cash Balance: ${starting_cash_cents / 100:,.2f}\n"
-        f"Mandatory Required Reserve: ${mc_result.required_reserve.required_reserve_cents / 100:,.2f}\n"
-        f"Projected Net Cash Drain: ${mc_result.required_reserve.net_drain_cents / 100:,.2f}\n"
-        f"Liquidity Deficit / Funding Gap: ${funding_gap / 100:,.2f}\n"
+        f"Immediate Cash Balance: ₹{starting_cash_cents / 100:,.2f}\n"
+        f"Mandatory Required Reserve: ₹{mc_result.required_reserve.required_reserve_cents / 100:,.2f}\n"
+        f"Projected Net Cash Drain: ₹{mc_result.required_reserve.net_drain_cents / 100:,.2f}\n"
+        f"Liquidity Deficit / Funding Gap: ₹{funding_gap / 100:,.2f}\n"
         f"Engine Summary Action: {opt_res.summary_action} (Canonical Action: {opt_res.decision.action})\n"
         f"Feasible: {opt_res.decision.feasible} | Recommended Orders: {len(opt_res.decision.orders)}\n"
         f"Safety Guarantee: No speculative investments proposed during severe liquidity deficit."
@@ -699,7 +699,7 @@ def run_scenario_market_decline(
     observations: Sequence[OrganizerHourlyObservation],
     *,
     obs_index: int = 41,  # 2026-01-02 17:00:00
-    starting_cash_cents: int = 5_000_000_000,  # $50,000,000.00
+    starting_cash_cents: int = 5_000_000_000,  # ₹50,000,000.00
     bond_units: Decimal = Decimal("100000"),    # 100,000 index units
     equity_units: Decimal = Decimal("2000"),     # 2,000 index units
     bond_shock_pct: Decimal = Decimal("2.0"),    # -2.0% bond price decline
@@ -835,12 +835,12 @@ def run_scenario_market_decline(
     summary = (
         f"SCENARIO 4: PORTFOLIO MARKET DECLINE REVALUATION\n"
         f"Decision Time: {as_of}\n"
-        f"Initial Net Portfolio Value: ${portfolio_base.valuation.net_portfolio_value_cents / 100:,.2f}\n"
-        f"Bond Shock: -{bond_shock_pct}% (${p_bond_base} -> ${p_bond_stressed}) | Value Drop: -${-bond_unrealized_loss / 100:,.2f}\n"
-        f"Equity Shock: -{equity_shock_pct}% (${p_equity_base} -> ${p_equity_stressed}) | Value Drop: -${-equity_unrealized_loss / 100:,.2f}\n"
-        f"Revalued Stressed Net Portfolio Value: ${stressed_total_val / 100:,.2f}\n"
-        f"Total Direct Portfolio Wealth Loss: -${total_market_loss / 100:,.2f}\n"
-        f"Stressed Liquidation Value (after 2% bond and 15% equity haircuts): ${stressed_liquidatable / 100:,.2f}\n"
+        f"Initial Net Portfolio Value: ₹{portfolio_base.valuation.net_portfolio_value_cents / 100:,.2f}\n"
+        f"Bond Shock: -{bond_shock_pct}% (₹{p_bond_base} -> ₹{p_bond_stressed}) | Value Drop: -₹{-bond_unrealized_loss / 100:,.2f}\n"
+        f"Equity Shock: -{equity_shock_pct}% (₹{p_equity_base} -> ₹{p_equity_stressed}) | Value Drop: -₹{-equity_unrealized_loss / 100:,.2f}\n"
+        f"Revalued Stressed Net Portfolio Value: ₹{stressed_total_val / 100:,.2f}\n"
+        f"Total Direct Portfolio Wealth Loss: -₹{total_market_loss / 100:,.2f}\n"
+        f"Stressed Liquidation Value (after 2% bond and 15% equity haircuts): ₹{stressed_liquidatable / 100:,.2f}\n"
         f"Equity Return Discipline: Zero guaranteed equity yield awarded. Risk model strictly accounts for market drawdowns."
     )
 

@@ -89,12 +89,12 @@ export function Layout() {
         </div></div>
       )}
       <main id="main" tabIndex={-1} ref={mainRef} aria-label={isLanding ? 'Product overview' : 'Treasury workspace content'}>
-        {!isLanding && sim.snapshot?.input_source?.type === 'CSV' && <div className="input-source-strip"><span className="status-dot dot-green" /><strong>CSV replay</strong><span>{sim.snapshot.input_source.row_count} observations · {sim.snapshot.input_source.interval_minutes}-minute source · USD · {sim.mode === 'real' ? 'source time (UNSPECIFIED)' : 'UTC'}</span><span>Local mock engine</span></div>}
+        {!isLanding && sim.snapshot?.input_source?.type === 'CSV' && <div className="input-source-strip"><span className="status-dot dot-green" /><strong>CSV replay</strong><span>{sim.snapshot.input_source.row_count} observations · {sim.snapshot.input_source.interval_minutes}-minute source · INR · {sim.mode === 'real' ? 'source time (UNSPECIFIED)' : 'UTC'}</span><span>Local mock engine</span></div>}
         {sim.error && <Alert tone="danger" action={<Button onClick={sim.initializationFailed ? retryStart : sim.snapshot ? sim.refresh : () => sim.createRun()} disabled={sim.busy}>{sim.initializationFailed ? 'Retry initialization' : 'Retry / refresh'}</Button>}>{sim.error} {sim.snapshot && 'Displayed figures are the last confirmed snapshot.'}</Alert>}
         {sim.notice && <Alert>{sim.notice}</Alert>}
         <Outlet />
       </main>
-      {isLanding && <footer className="page-footer"><div><span className="footer-brand">Reserve Juggler</span><span>Intelligent Treasury Autopilot.</span></div><div><span>HackForge 2026</span><span>Simulated data. No real funds.</span><span>USD · {sim.mode === 'real' ? 'source time (UNSPECIFIED)' : 'UTC'}</span></div></footer>}
+      {isLanding && <footer className="page-footer"><div><span className="footer-brand">Reserve Juggler</span><span>Intelligent Treasury Autopilot.</span></div><div><span>Sample data. No real funds.</span><span>INR · {sim.mode === 'real' ? 'source time (UNSPECIFIED)' : 'UTC'}</span></div></footer>}
     </div>
   </div>;
 }

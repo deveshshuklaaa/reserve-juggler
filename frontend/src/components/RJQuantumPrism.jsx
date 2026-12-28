@@ -117,8 +117,8 @@ export default function RJQuantumPrism() {
           </div>
           <div className="pod-body">
             <span className="pod-label">Instant Cash</span>
-            <strong className="pod-val">$20.0M</strong>
-            <small className="pod-meta">Simulated starting balance</small>
+            <strong className="pod-val">₹2Cr</strong>
+            <small className="pod-meta">Sample opening cash</small>
           </div>
         </div>
 
