@@ -103,7 +103,10 @@ def test_real_emergency_sale_separates_market_pnl_slippage_and_debt(runtime_sess
     session = runtime_session
     run, position = funded_market_position(session, instrument)
     run.policy_json = dict(run.policy_json, allow_bond_liquidation=True,
-                           allow_emergency_equity_liquidation=True)
+                           allow_emergency_equity_liquidation=True,
+                           # Holdings are sold only once the borrowing limit is used up.
+                           allow_overdraft=residual_borrowing,
+                           max_overdraft_cents=999_999 if residual_borrowing else 0)
     session.flush()
     execute_persisted_hour(session, run.id, 0)
     row = session.scalar(select(OrganizerObservation).where(
@@ -151,6 +154,30 @@ def test_backtest_repeat_is_ephemeral_and_preserves_parent(runtime_session, runt
     assert session.scalar(select(func.count()).select_from(SimulationRun)) == count_before
     assert session.get(SimulationRun, run.id).current_step == 1
     assert session.scalar(select(CashAccount.balance_cents).where(CashAccount.run_id == run.id)) == cash_before
+
+
+def test_comparison_warns_only_when_no_strategy_could_pay_everyone(runtime_session, runtime_client):
+    def compare(initial):
+        run = create_run(runtime_session, initial=initial, duration_steps=168)
+        response = runtime_client.post(f"/api/v1/runs/{run.id}/backtest", json={"strategies": ["ALL_CASH"]})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        return body["funding_shortfall"], body["results"][0]["metrics"], body["results"][0]["accounting"]
+
+    warning, metrics, accounting = compare(2_000_000_000)
+    assert metrics["failed_payouts"] > 0
+    assert (warning["opening_cash_cents"], warning["overdraft_limit_cents"]) == (2_000_000_000, 5_000_000_000)
+    gap = warning["peak_need_cents"] - 7_000_000_000
+    assert 0 < gap <= warning["extra_cash_needed_cents"] == gap + metrics["emergency_borrowing_cost_cents"]
+
+    # The suggested amount really is enough, and the need does not depend on opening cash.
+    funded, metrics, funded_accounting = compare(2_000_000_000 + warning["extra_cash_needed_cents"])
+    assert funded is None and metrics["failed_payouts"] == 0
+    assert funded_accounting["peak_funding_need_cents"] == accounting["peak_funding_need_cents"]
+
+    # A rupee less than the bare gap is not.
+    short, metrics, _ = compare(2_000_000_000 + gap - 100)
+    assert short is not None and metrics["failed_payouts"] > 0
 
 
 def test_backtest_rejects_rounded_duration_and_duplicate_selection(runtime_session, runtime_client):

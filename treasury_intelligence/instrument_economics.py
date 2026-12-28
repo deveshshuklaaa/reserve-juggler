@@ -65,7 +65,7 @@ def rate_fixings_from_observations(
 
 
 def usd_to_ledger_cents(amount_usd: Decimal) -> int:
-    """Signed USD to integer cents, half away from zero (ROUND_HALF_UP)."""
+    """Signed rupees to integer paise, half away from zero (ROUND_HALF_UP)."""
     value = _dec(amount_usd)
     with localcontext() as ctx:
         ctx.prec = _precision(value)

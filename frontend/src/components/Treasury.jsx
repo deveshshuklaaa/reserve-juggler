@@ -40,6 +40,7 @@ export function Allocation({ snapshot, hero = false }) {
     </div>
     <div className="orbit-legend">{values.map(([label, value], index) => <div key={label}><span><i style={{ background: ['#1d1d1f', '#0071e3', '#75b8eb'][index] }} />{label}</span><strong>{money(value, true)}</strong></div>)}</div>
     <p className="orbit-note"><LockKeyhole size={11} />Locked capital is excluded from available cash.</p>
+    {snapshot.unpaid_outstanding_cents > 0 && <p className="penalty-note">Owed to customers: {money(snapshot.unpaid_outstanding_cents)} · paid first</p>}
     {snapshot.borrowing_outstanding_cents > 0 && <p className="penalty-note">Outstanding borrowing: {money(snapshot.borrowing_outstanding_cents)}</p>}
   </div>;
   return <Panel title="Capital allocation" subtitle="Checking and vault principal">
@@ -47,6 +48,7 @@ export function Allocation({ snapshot, hero = false }) {
     <div className="allocation-bar" role="img" aria-label={values.map(([name, value]) => `${name}: ${money(value)}`).join(', ')}>{values.map(([label, value, color]) => <span key={label} style={{ width: `${total ? value / total * 100 : 0}%`, background: color }} />)}</div>
     <div className="allocation-legend">{values.map(([label, value, color]) => <div key={label}><span><i style={{ background: color }} />{label}</span><strong>{money(value, true)}</strong><small>{total ? (value / total * 100).toFixed(1) : '0.0'}%</small></div>)}</div>
     <div className="allocation-foot"><LockKeyhole size={13} />Locked capital is excluded from available cash.</div>
+    {snapshot.unpaid_outstanding_cents > 0 && <p className="penalty-note">Owed to customers: {money(snapshot.unpaid_outstanding_cents)} · paid first</p>}
     {snapshot.borrowing_outstanding_cents > 0 && <p className="penalty-note">Outstanding borrowing: {money(snapshot.borrowing_outstanding_cents)}</p>}
   </Panel>;
 }

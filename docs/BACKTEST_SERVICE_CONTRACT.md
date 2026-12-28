@@ -73,7 +73,7 @@ result = BacktestService(shared_factory).compare(request)
 wire_json = result.model_dump_json()
 ~~~
 
-The synchronous service returns ComparisonResult, with all three strategies in
+The synchronous service returns ComparisonResult, with all four strategies in
 stable order: STATIC, REACTIVE, RESERVE_JUGGLER. It does not expose an endpoint.
 
 Request requirements:
@@ -106,7 +106,7 @@ ComparisonResult records source identity/hash, start/end_exclusive, steps,
 native_interval_seconds=3600, time_basis=UNSPECIFIED, capital, seed, scenario,
 canonical policy, conditions_sha256, provider engine_version and integration SHA.
 The conditions hash covers source, window, capital, seed, policy, scenario and
-engine/protocol provenance, and is common to all three strategies. Each run has
+engine/protocol provenance, and is common to all four strategies. Each run has
 its own run_id. Results cannot contain partial/missing strategies.
 
 ## Strategy-provider protocol (proposed; complete provider still blocked on 483936c)
@@ -255,6 +255,34 @@ economic benefit = realized interest + change in accrued interest
 
 closing NAV - opening NAV - customer delta = economic benefit
 ~~~
+
+### Unpaid withdrawals
+
+Whatever cannot be funded carries into the next hour. It is paid from opening cash
+before anything is invested, and again with that hour's requests before any loan
+is repaid. Oldest requests are paid first.
+
+~~~text
+closing owed = opening owed + new requests - paid
+hour's charge = closing owed x unpaid_charge_bps_per_day / 240,000, rounded up
+net benefit  = economic benefit - charges
+~~~
+
+The charge is a deduction from the strategy's result. It is not cash, not a bank
+liability and not in NAV. The default, 100 bps (1%) a day, is a judgement call, not
+an organizer figure or a legal rate; set unpaid_charge_bps_per_day in the policy to
+change it. The amount owed is reported beside NAV because deposits are not booked
+as liabilities either. failed_payouts counts hours that END with anyone unpaid.
+Hours recorded before retries existed (automatic_retry=false) carry nothing over.
+
+### Not enough money for any strategy
+
+peak_funding_need_cents is the most customers had asked for, net of deposits, at any
+hour's close. It depends only on customer flows, so it is the same for every strategy.
+A comparison returns funding_shortfall when that need exceeds opening cash plus the
+overdraft limit AND every compared strategy left customers unpaid; otherwise null.
+extra_cash_needed_cents is the gap plus overdraft interest: with that much more opening
+cash, keeping it all as cash pays everyone on time. A strategy that invests may need more.
 
 When accrued income realizes, report realized interest and reduce the accrued
 stock: it is not earned twice. When a marked asset is sold, reduce its unrealized
@@ -508,7 +536,11 @@ REACTIVE_RESERVE; RESERVE_JUGGLER is unchanged. Legacy FinancialMetrics mappings
   This is a deprecated transport alias, not a generic vault execution model.
 - redemption_penalties_cents <- contractual + liquidation costs.
 - emergency_borrowing_cost_cents <- incurred borrowing cost.
-- unpaid_cents <- actual unpaid customer payouts, NEVER outstanding borrowing.
+- unpaid_cents <- withdrawals not paid when due, whether or not they were paid
+  later, NEVER outstanding borrowing. Each request counts once, not once per hour.
+- unpaid_outstanding_cents <- withdrawals still unpaid at the end of the window.
+- unpaid_charge_cents <- total charge for unpaid withdrawals, already deducted
+  from net_benefit_cents. See "Unpaid withdrawals" below.
   Debt and unpaid financing expense remain separate accounting fields.
 - Other matching shared metrics retain their existing names and meanings.
 
@@ -645,7 +677,8 @@ realized_interest_cents, accrued_interest_cents,
 average_checking_cents, average_vault_cents,
 redemption_penalties_cents, emergency_borrowing_cost_cents,
 emergency_events, reserve_breaches, failed_payouts,
-unpaid_cents, net_benefit_cents
+unpaid_cents, unpaid_outstanding_cents, unpaid_charge_cents,
+net_benefit_cents
 ~~~
 
 AccountingTotals contains exactly:
@@ -654,7 +687,7 @@ AccountingTotals contains exactly:
 realized_interest_cents, average_checking_cents, average_invested_cents,
 penalties_cents, borrowing_costs_cents, borrowing_outstanding_cents,
 reserve_breaches, emergency_events, failed_payouts, unpaid_payouts_cents,
-sweeps, net_benefit_cents, contractual_penalties_cents,
+unpaid_outstanding_cents, unpaid_charge_cents, peak_funding_need_cents, sweeps, net_benefit_cents, contractual_penalties_cents,
 liquidation_losses_cents, transaction_costs_cents, realized_market_pnl_cents,
 accrued_interest_cents, unrealized_market_pnl_cents,
 unpaid_borrowing_costs_cents, ending_net_asset_value_cents,
@@ -1397,20 +1430,23 @@ merge is performed. This section supersedes the older blocker lists above.
   been paid into cash. Early break forfeits positive accrued interest; fee
   rounding follows Member 1's percentage_cost_cents (ceiling once).
 - Real whole-position emergency bond/equity liquidation now uses the SAME hourly
-  executor before residual overdraft. Member 1's existing scalar economics
+  executor. A cash shortfall is funded in this order: overdraft up to
+  max_overdraft_cents, then early repo breaks, then bonds, then equities. The
+  overdraft comes first because one night of its interest costs far less than
+  the 0.5% repo penalty or the 2%/15% sale haircuts. Member 1's existing scalar economics
   functions provide index valuation and source 2% haircut / 15% emergency
   slippage. No guaranteed equity income or bond coupon is fabricated.
 - Liquidation permissions are explicit policy booleans, disabled by default to
   match Member 1. They are available on TreasuryPolicy and PolicyPatch.
   Complete net proceeds are credited; unused proceeds remain cash. A CLOSED
-  position cannot sell again. Only a remaining shortfall is borrowed.
+  position cannot sell again. Unused proceeds repay the overdraft the same hour.
 - InvestmentMovement records the real net sale proceeds and separate haircut.
   PositionValuation at the closing boundary records gross realized market P&L
   (market value minus basis), zero remaining market value and zero unrealized
   P&L. Fees remain liquidation_losses_cents, not negative interest or a second
   subtraction from realized market P&L. Receipt NAV identities enforce release
   of previously marked unrealized P&L without counting it twice.
-- Open market marks use HALF_UP USD-to-cent conversion and update the stored
+- Open market marks use HALF_UP rupee-to-paisa conversion and update the stored
   observation/price/value/unrealized-P&L fields.
 - The actual forecast is named hourly-seasonal-naive-v1. The policy allowance
   fallback is explicitly fallback-baseline-v1, not a claimed evaluated GB model

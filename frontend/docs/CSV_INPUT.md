@@ -20,32 +20,32 @@ timestamp,inflow_cents,outflow_cents
 ```
 
 Use at least two rows with regular 15-minute or hourly UTC timestamps ending in Z.
-Amounts are nonnegative integer USD cents, with no dollar signs, decimal fractions,
+Amounts are nonnegative integer paise, with no currency signs, decimal fractions,
 thousands separators, or exponent notation. Parser sums remain safe integers.
-Mock replay additionally limits each amount to $1B, each direction's total to $10B,
+Mock replay additionally limits each amount to ₹100 crore, each direction's total to ₹1,000 crore,
 and the replay horizon to 2,880 fifteen-minute steps (30 days).
 
 After explicit confirmation, the mock adapter derives start time and duration from
 the validated rows. Step zero is 15 minutes before the first observation. Each row
 posts at its recorded time. For hourly input, intervening steps have zero cash flow;
 amounts are not interpolated or resampled. Generated customer and merchant flows
-are disabled. The existing mock ledger starts with $20M checking and $6M vault
+are disabled. The mock ledger starts with the opening cash you enter (₹2 crore by default) and ₹60 lakh vault
 principal, applies its documented policies and costs, and labels transactions CSV.
 
 Forecasts consume observed history only. Strategy Arena replays the complete
-original dataset for every selected strategy with the same opening capital, seed,
+original dataset for every selected strategy with the same opening cash, overdraft limit, seed,
 and policy. Interactive Shock Lab overlays do not enter these comparisons. Reset
 replays the same input. Settlement delay is unavailable for this format because
 aggregate inflows do not identify merchant receipts. Other explicit stress overlays
 remain available and can change the replay's original flows.
 
-## Official organizer dataset
+## Hourly treasury dataset
 
 The 16-column format follows the source validator on Member 2's branch:
 `backend/app/data/organizer.py`. All columns are required:
 
 ```text
-timestamp, deposits_usd, withdrawals_usd, net_flow_usd,
+timestamp, deposits_inr, withdrawals_inr, net_flow_inr,
 repo_sweep_window_open, repo_sweep_mature, tier1_repo_rate_apy,
 tier2_bond_yield_pct, tier2_bond_price_index, tier2_bond_mod_duration,
 tier3_stock_index_price, tier3_stock_volatility_pct,
@@ -55,7 +55,7 @@ tier3_stock_liquidation_haircut_pct, emergency_overdraft_penalty_apr_pct
 
 Source timestamps remain `YYYY-MM-DD HH:00:00`, strictly continuous hourly,
 with **UNSPECIFIED** timezone. No Z suffix or browser timezone conversion is added.
-Source dollar amounts, percentage values, and flags are preserved as strings.
+Source rupee amounts, percentage values, and flags are preserved as strings.
 Decimal comparisons and net-flow reconciliation use exact BigInt arithmetic.
 Net-flow differences produce warnings; supplied values are never corrected.
 

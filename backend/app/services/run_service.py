@@ -1,7 +1,7 @@
 """Simulation run lifecycle and domain service.
 
 Manages:
-- Run creation with default $20M checking
+- Run creation with default ₹20M checking
 - Full four-tier snapshot generation
 - Simulation advancement with concurrency control (stale-step conflicts)
 - Scenario scheduling and application
@@ -32,10 +32,11 @@ from app.persistence.models import (
     TreasuryDecision as DbTreasuryDecision,
 )
 from app.persistence.repositories import configuration_identity
-from app.services.accounting import aggregate_acquisition_price, financial_performance, market_cost_basis
+from app.services.accounting import aggregate_acquisition_price, financial_performance, market_cost_basis, unpaid_withdrawals
 from treasury_intelligence.instrument_economics import percentage_cost_cents
 from app.services.hourly_engine import StepConflictError, execute_hourly_step
 from app.services.treasury_adapter import (
+    RUNTIME_FORECAST_MODEL,
     forecast_history_scope,
     build_four_tier_policy,
     get_hourly_forecasts_from_db,
@@ -77,7 +78,7 @@ def _get_or_load_dataset(session: Session, dataset_id: str | None = None) -> DbD
 
 def create_simulation_run(session: Session, request: CreateRunRequest, run_id: UUID | None = None,
                           *, source_start_timestamp: datetime | None = None) -> RunCreated:
-    """Creates a new simulation run with default $20 million in Tier 0 checking."""
+    """Creates a new simulation run with default ₹20 million in Tier 0 checking."""
     ds = _get_or_load_dataset(session, request.dataset_id)
     policy_dict = request.policy.model_dump(mode="json")
     policy_dict.setdefault("scenarios", [])
@@ -257,6 +258,8 @@ def get_simulation_snapshot(session: Session, run_id: UUID) -> SimulationSnapsho
 
     latest_dec = session.scalar(select(DbTreasuryDecision).where(
         DbTreasuryDecision.run_id == run.id, DbTreasuryDecision.step == run.current_step))
+    unpaid_outstanding, unpaid_charge = unpaid_withdrawals(latest_dec)
+    net_benefit -= unpaid_charge
     req_reserve = latest_dec.required_reserve_cents if latest_dec is not None else policy_obj.minimum_liquid_reserve_cents
     deployable_surplus = max(0, cash_acc.balance_cents - req_reserve)
 
@@ -358,6 +361,8 @@ def get_simulation_snapshot(session: Session, run_id: UUID) -> SimulationSnapsho
             "total_realized_returns_cents": realized_returns,
             "total_unrealized_returns_cents": tier1_accrued + tier2_unrealized + tier3_unrealized,
             "net_financial_benefit_cents": net_benefit,
+            "unpaid_outstanding_cents": unpaid_outstanding,
+            "unpaid_charge_cents": unpaid_charge,
             "checking_cents": cash_acc.balance_cents,
             "required_reserve_cents": req_reserve,
             "deployable_surplus_cents": deployable_surplus,
@@ -390,7 +395,7 @@ def get_simulation_snapshot(session: Session, run_id: UUID) -> SimulationSnapsho
         peak_shortfall_cents=0,
         uncertainty_buffer_cents=policy_obj.base_buffer_cents,
         operational_buffer_cents=policy_obj.base_buffer_cents,
-        model_version="hourly-seasonal-naive-v1",
+        model_version=RUNTIME_FORECAST_MODEL,
     )
 
     dataset = session.get(DbDatasetSource, run.dataset_id)
@@ -618,13 +623,13 @@ def get_simulation_forecast(
     return ForecastResponse(
         as_of=datetime.now(timezone.utc),
         horizon_minutes=horizon_minutes,
-        model_version="hourly-seasonal-naive-v1",
+        model_version=RUNTIME_FORECAST_MODEL,
         points=points,
         summary=ForecastSummary(
             horizon_minutes=horizon_minutes,
             peak_shortfall_cents=0,
             uncertainty_buffer_cents=points[0].upper_cents - points[0].predicted_net_cents if points else 0,
             operational_buffer_cents=50000000,
-            model_version="hourly-seasonal-naive-v1",
+            model_version=RUNTIME_FORECAST_MODEL,
         ),
     )

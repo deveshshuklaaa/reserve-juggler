@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Activity, ArrowDownRight, ArrowRight, Check, Clock3, FlaskConical, LockKeyhole, ShieldCheck, Zap } from 'lucide-react';
 import { useSimulation } from '../context/SimulationContext';
 import { SCENARIOS } from '../mocks/constants';
-import { money, dollarsToCents, rate, utc } from '../utils/format';
+import { money, rupeesToPaise, rate, utc } from '../utils/format';
 import { Alert, Badge, Button, Empty, Field, Panel } from '../components/ui';
 import { TimeChart } from '../components/Charts';
 import { DecisionCard } from '../components/Treasury';
@@ -22,8 +22,8 @@ function PolicyControls() {
   return <Panel title="Reserve policy" subtitle="Apply changes explicitly; original vault terms remain fixed." action={<ShieldCheck size={18} className="muted" />}>
     <form onSubmit={submit} className="policy-form">
       <div className="form-grid"><Field label="Risk percentile"><select value={policy.risk_percentile} onChange={(e) => set('risk_percentile', Number(e.target.value))}>{[90, 95, 99].map((value) => <option key={value} value={value}>{value}%</option>)}</select></Field>
-      <Field label="Safety buffer (USD)"><input type="number" min="0" max="50000000" step="0.01" required value={policy.operational_buffer_cents / 100} onChange={(e) => set('operational_buffer_cents', Math.round(Number(e.target.value) * 100))} /></Field>
-      <Field label="Minimum sweep (USD)"><input type="number" min="0" max="50000000" step="0.01" required value={policy.min_sweep_cents / 100} onChange={(e) => set('min_sweep_cents', Math.round(Number(e.target.value) * 100))} /></Field>
+      <Field label="Safety buffer (₹)"><input type="number" min="0" max="50000000" step="0.01" required value={policy.operational_buffer_cents / 100} onChange={(e) => set('operational_buffer_cents', Math.round(Number(e.target.value) * 100))} /></Field>
+      <Field label="Minimum sweep (₹)"><input type="number" min="0" max="50000000" step="0.01" required value={policy.min_sweep_cents / 100} onChange={(e) => set('min_sweep_cents', Math.round(Number(e.target.value) * 100))} /></Field>
       <Field label="Vault annual rate (bps)" hint={`Currently ${rate(snapshot.policy?.vault_rate_bps)}`}><input type="number" min="0" max="2000" step="1" required value={policy.vault_rate_bps} onChange={(e) => set('vault_rate_bps', Number(e.target.value))} /></Field>
       <Field label="Lock duration (steps)"><input type="number" min="1" max="384" step="1" required value={policy.lock_steps} onChange={(e) => set('lock_steps', Number(e.target.value))} /></Field>
       <Field label="Early exit penalty (bps)"><input type="number" min="0" max="2000" step="1" required value={policy.early_redemption_penalty_bps} onChange={(e) => set('early_redemption_penalty_bps', Number(e.target.value))} /></Field></div>
@@ -51,7 +51,7 @@ function LabContent() {
       if (snapshot.step + offset > snapshot.duration_steps) throw new Error('Schedule the event before the simulation ends.');
       await sim.applyScenario({ scenario, effective_step: snapshot.step + offset,
         parameters: { duration_steps: duration, multiplier_bps: Math.round(multiplier * 10000), reduction_bps: Math.round(reduction * 100),
-          delay_steps: delay, fraction_bps: Math.round(fraction * 100), shock_cents: dollarsToCents(amount) } });
+          delay_steps: delay, fraction_bps: Math.round(fraction * 100), shock_cents: rupeesToPaise(amount) } });
     } catch (err) { setError(err.message); }
   };
   const executed = scheduled && snapshot.step >= scheduled.effective_step;
@@ -64,7 +64,7 @@ function LabContent() {
           {scenario === 'HIGH_WITHDRAWAL' && <Field label={`Withdrawal multiplier · ${multiplier.toFixed(1)}×`} hint="1× preserves normal withdrawal volume."><input aria-label="Withdrawal multiplier" type="range" min="1" max="5" step="0.1" value={multiplier} onChange={(e) => setMultiplier(Number(e.target.value))} /><span className="range-labels"><span>1×</span><span>5×</span></span></Field>}
           {scenario === 'LOW_DEPOSIT' && <Field label={`Deposit reduction · ${reduction}%`}><input aria-label="Deposit reduction" type="range" min="0" max="100" step="1" value={reduction} onChange={(e) => setReduction(Number(e.target.value))} /><span className="range-labels"><span>0%</span><span>100%</span></span></Field>}
           {scenario === 'SETTLEMENT_DELAY' && <div className="form-grid"><Field label="Delay (15-min steps)"><input type="number" min="1" max="96" step="1" required value={delay} onChange={(e) => setDelay(Number(e.target.value))} /></Field><Field label="Receipts delayed (%)"><input type="number" min="0" max="100" step="1" required value={fraction} onChange={(e) => setFraction(Number(e.target.value))} /></Field></div>}
-          {scenario === 'LIQUIDITY_SHOCK' && <Field label="Unexpected outflow (USD)" hint="One event at the effective step."><input type="number" min="0.01" max="100000000" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>}
+          {scenario === 'LIQUIDITY_SHOCK' && <Field label="Unexpected outflow (₹)" hint="One event at the effective step."><input type="number" min="0.01" max="100000000" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>}
           {scenario === 'NORMAL' && <p className="muted small">Normal operations resume for future events. Recorded shocks and delayed receipts remain in history.</p>}
           <div className="form-grid"><Field label="Effective in (steps)"><input type="number" min="1" max="96" step="1" required value={offset} onChange={(e) => setOffset(Number(e.target.value))} /></Field><Field label="Duration (steps)" hint={`${duration * (sim.mode === 'real' ? 60 : 15)} simulated minutes`}><input type="number" min="1" max="96" step="1" required value={duration} onChange={(e) => setDuration(Number(e.target.value))} /></Field></div>
         </div>

@@ -34,7 +34,7 @@ describe('three-screen frontend workflow', () => {
     await user.click(screen.getByRole('button', { name: 'Start CSV simulation' }));
     await screen.findByText(/The simulation could not start/);
     await user.keyboard('{Escape}');
-    expect(screen.getAllByTitle('$20,000,000.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByTitle('₹2,00,00,000.00').length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'Retry initialization' }));
     await screen.findByText('CSV replay');
     expect(imported).toHaveBeenCalledTimes(2);
@@ -50,7 +50,7 @@ describe('three-screen frontend workflow', () => {
     await user.upload(screen.getByLabelText('Cash flow CSV file'), file);
     await screen.findByText('cashflows.csv');
     expect(imported).not.toHaveBeenCalled();
-    expect(screen.getByRole('cell', { name: '$123.45' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '₹123.45' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Start CSV simulation' }));
     await screen.findByText('CSV replay');
     expect(imported).toHaveBeenCalledWith(expect.objectContaining({ rows: expect.arrayContaining([expect.objectContaining({ inflow_cents: 12345 })]) }), expect.any(Object));
@@ -87,7 +87,7 @@ describe('three-screen frontend workflow', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Import cash flows' })).toHaveFocus();
-    expect(screen.getAllByTitle('$20,000,000.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByTitle('₹2,00,00,000.00').length).toBeGreaterThan(0);
   });
   it('keeps CSV execution disabled in live mode without sending a file', async () => {
     const api = createMockApi({ latency: 0 }); api.mode = 'real';
@@ -119,7 +119,7 @@ describe('three-screen frontend workflow', () => {
     expect(screen.getByRole('heading', { name: /Compare the paths/ })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Open Command Center/ }));
     await screen.findByRole('heading', { name: /Treasury Command Center/ });
-    expect(screen.getAllByTitle('$20,000,000.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByTitle('₹2,00,00,000.00').length).toBeGreaterThan(0);
   });
   it('opens the mobile navigation with keyboard focus and closes on Escape', async () => {
     const { user } = renderApp();
@@ -135,7 +135,7 @@ describe('three-screen frontend workflow', () => {
   });
   it('loads the exact API balances and distinguishes actual from forecast', async () => {
     const { user } = renderApp(); await start(user);
-    expect(screen.getAllByTitle('$20,000,000.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByTitle('₹2,00,00,000.00').length).toBeGreaterThan(0);
     expect(screen.getByText('Realized interest')).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Forecasts' }));
     expect(screen.getByRole('img', { name: /Solid: observed/ })).toHaveTextContent('Actual net flow, Forecast net flow');
@@ -221,6 +221,17 @@ describe('three-screen frontend workflow', () => {
     expect(screen.getByText('Model evaluation not available')).toBeInTheDocument();
     expect(screen.getByText(/not measured project or ML performance/)).toBeInTheDocument();
   }, 20000);
+  it('says so when the comparison never had enough money to pay everyone', async () => {
+    const { user, api } = renderApp(); const original = api.runBacktest;
+    vi.spyOn(api, 'runBacktest').mockImplementation(async (...args) => ({ ...await original(...args), funding_shortfall: {
+      opening_cash_cents: 2000000000, overdraft_limit_cents: 5000000000, peak_need_cents: 9000000000, extra_cash_needed_cents: 2001000000 } }));
+    await start(user);
+    await user.click(screen.getByRole('link', { name: 'Strategy Arena' }));
+    await user.click(screen.getByRole('button', { name: /Run strategy comparison/ }));
+    const warning = await screen.findByText(/not enough money for any strategy to pay every customer/, {}, { timeout: 15000 });
+    expect(warning.closest('[role=alert]')).toHaveTextContent('₹2.00Cr more opening cash');
+    expect(screen.getByText(/No strategy could pay every customer/)).toBeInTheDocument();
+  }, 20000);
   it('applies validated policy fields and displays the accepted confidence', async () => {
     const { user, api } = renderApp(); const spy = vi.spyOn(api, 'updatePolicy');
     await start(user); await user.click(screen.getByRole('link', { name: 'Liquidity Shock Lab' }));
@@ -234,7 +245,7 @@ describe('three-screen frontend workflow', () => {
     const { user } = renderApp(api);
     await user.click(screen.getAllByRole('button', { name: /Create simulation/ })[0]);
     expect(await screen.findByRole('alert')).toHaveTextContent('Backend unavailable');
-    expect(screen.queryByTitle('$20,000,000.00')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('₹2,00,00,000.00')).not.toBeInTheDocument();
   });
 });
 
@@ -248,7 +259,7 @@ describe('decision accuracy and transaction direction', () => {
   });
   it('shows confirmed execution and an early-redemption penalty', () => {
     render(<DecisionCard snapshot={{ decision: { ...base, action: 'WITHDRAW', executed: true, penalty_cents: 250000 }, forecast: {} }} />);
-    expect(screen.getByText('Executed')).toBeInTheDocument(); expect(screen.getByText('Redemption penalty: $2,500.00')).toBeInTheDocument();
+    expect(screen.getByText('Executed')).toBeInTheDocument(); expect(screen.getByText('Redemption penalty: ₹2,500.00')).toBeInTheDocument();
   });
   it('does not double-count uncertainty for scenario-quantile reserves', () => {
     render(<DecisionCard snapshot={{ decision: { ...base, action: 'HOLD', executed: false, risk_method: 'SCENARIO_QUANTILE', quantile_shortfall_cents: 500000, uncertainty_buffer_cents: 100000 }, forecast: {} }} />);
@@ -259,16 +270,16 @@ describe('decision accuracy and transaction direction', () => {
       { id: 'in', type: 'MERCHANT_SETTLEMENT', direction: 'INFLOW', amount_cents: 10000, source: 'Incoming settlement', timestamp: base.timestamp },
       { id: 'out', type: 'MERCHANT_SETTLEMENT', direction: 'OUTFLOW', amount_cents: 20000, source: 'Outgoing settlement', timestamp: base.timestamp },
     ]} />);
-    expect(screen.getByText('+$100.00')).toHaveClass('positive'); expect(screen.getByText('−$200.00')).not.toHaveClass('positive');
+    expect(screen.getByText('+₹100.00')).toHaveClass('positive'); expect(screen.getByText('−₹200.00')).not.toHaveClass('positive');
   });
   it('displays supplied model measurements even when ML is worse', () => {
     render(<ModelEvaluation evaluation={{ baseline: { model_version: 'base-1', mae_cents: 10000, rmse_cents: 15000 }, ml: { model_version: 'ml-1', mae_cents: 12000, rmse_cents: 17000 }, sample_count: 100, started_at: '2026-10-01T00:00:00Z', ended_at: '2026-10-02T00:00:00Z' }} />);
     expect(screen.getByText('−20.0% MAE improvement')).toBeInTheDocument();
-    expect(screen.getByText('$120.00')).toBeInTheDocument();
+    expect(screen.getByText('₹120.00')).toBeInTheDocument();
   });
   it('preserves zero in measured model errors', () => {
     render(<ModelEvaluation evaluation={{ baseline: { mae_cents: 0, rmse_cents: 0 }, ml: { mae_cents: 0, rmse_cents: 0 }, sample_count: 20 }} />);
-    expect(screen.getAllByText('$0.00')).toHaveLength(4);
+    expect(screen.getAllByText('₹0.00')).toHaveLength(4);
     expect(screen.queryByText(/MAE improvement/)).not.toBeInTheDocument();
   });
 });

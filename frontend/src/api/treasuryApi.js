@@ -5,6 +5,7 @@ export { ApiError };
 
 export function normalizeStrategyToBackend(name) {
   const map = {
+    ALL_CASH: 'ALL_CASH',
     STATIC: 'STATIC',
     STATIC_RESERVE: 'STATIC',
     REACTIVE: 'REACTIVE',
@@ -16,6 +17,7 @@ export function normalizeStrategyToBackend(name) {
 
 export function normalizeStrategyToFrontend(name) {
   const map = {
+    ALL_CASH: 'ALL_CASH',
     STATIC: 'STATIC',
     STATIC_RESERVE: 'STATIC',
     REACTIVE: 'REACTIVE',
@@ -86,13 +88,18 @@ export function sanitizeCreateRun(body = {}) {
   if (body.policy) {
     payload.policy = serializePolicy(body.policy);
   }
+  if (body.max_overdraft_cents != null) {
+    // The backend rejects a disabled overdraft that still has a limit.
+    payload.policy = { ...payload.policy, allow_overdraft: body.max_overdraft_cents > 0,
+      max_overdraft_cents: body.max_overdraft_cents };
+  }
   return payload;
 }
 
 export function sanitizeBacktestRequest(body = {}) {
   const rawStrategies = Array.isArray(body.strategies) && body.strategies.length > 0
     ? body.strategies
-    : ['STATIC', 'REACTIVE', 'RESERVE_JUGGLER'];
+    : ['ALL_CASH', 'STATIC', 'REACTIVE', 'RESERVE_JUGGLER'];
   const strategies = rawStrategies.map(normalizeStrategyToBackend);
   return { strategies, days: body.days ?? 7, retain_runs: true };
 }
@@ -129,6 +136,8 @@ export function flattenBacktestMetrics(data, originalRequest = {}) {
       failed_payouts: metrics.failed_payouts ?? item.failed_payouts ?? 0,
       failed_payout_cents: metrics.unpaid_cents ?? metrics.failed_payout_cents ?? item.failed_payout_cents ?? 0,
       unpaid_cents: metrics.unpaid_cents ?? metrics.failed_payout_cents ?? item.unpaid_cents ?? 0,
+      unpaid_outstanding_cents: metrics.unpaid_outstanding_cents ?? item.unpaid_outstanding_cents ?? 0,
+      unpaid_charge_cents: metrics.unpaid_charge_cents ?? item.unpaid_charge_cents ?? 0,
       sweeps: accounting.sweeps ?? metrics.sweeps ?? item.sweeps ?? 0,
       net_benefit_cents: metrics.net_benefit_cents ?? item.net_benefit_cents ?? 0,
       inflow_cents: metrics.inflow_cents ?? item.inflow_cents ?? 0,
@@ -151,6 +160,7 @@ export function flattenBacktestMetrics(data, originalRequest = {}) {
     started_at: data.started_at,
     ended_at: data.ended_at,
     child_run_ids: data.child_run_ids ?? {},
+    funding_shortfall: data.funding_shortfall ?? null,
     model_evaluation: data.model_evaluation ?? null,
     results,
   };
@@ -185,19 +195,19 @@ export function createRealApi(baseUrl = '') {
   return {
     mode: 'real',
     createRunFromCashflows: async () => {
-      throw new ApiError('Live simulation requires the 16-column hourly organizer CSV.', {code: 'UNSUPPORTED_FORMAT'});
+      throw new ApiError('Live simulation requires the 16-column hourly treasury CSV.', {code: 'UNSUPPORTED_FORMAT'});
     },
-    createRunFromOrganizer: async (dataset, options = {}) => {
+    createRunFromOrganizer: async (dataset, { initial_cash_cents, max_overdraft_cents, ...options } = {}) => {
       const imported = await get('/api/v1/datasets', {
         ...options, method: 'POST', body: dataset.csv_file ?? dataset.csv_text, content_type: 'text/csv', timeout_ms: 60000,
       });
       if (!imported?.dataset_id || !Number.isInteger(imported.row_count) || imported.row_count < 2) {
         throw new ApiError('Dataset import response is incomplete.', {code: 'INVALID_RESPONSE'});
       }
-      return post('/api/v1/runs', {
+      return post('/api/v1/runs', sanitizeCreateRun({
         dataset_id: imported.dataset_id, duration_steps: imported.row_count,
-        initial_cash_cents: 2000000000, seed: 42, scenario: 'NORMAL',
-      }, options);
+        initial_cash_cents, max_overdraft_cents,
+      }), options);
     },
     health: (options) => get('/health', options),
     createRun: async (body, options) => {
@@ -225,7 +235,8 @@ export function createRealApi(baseUrl = '') {
         data.time_basis = 'UNSPECIFIED';
         Object.assign(data, {realized_interest_cents:data.four_tier.tier1.realized_interest_cents,
           accrued_interest_cents:data.four_tier.tier1.accrued_interest_cents,
-          net_benefit_cents:data.four_tier.aggregates.net_financial_benefit_cents});
+          net_benefit_cents:data.four_tier.aggregates.net_financial_benefit_cents,
+          unpaid_outstanding_cents:data.four_tier.aggregates.unpaid_outstanding_cents ?? 0});
       }
       return data;
     },
@@ -259,7 +270,8 @@ export function createRealApi(baseUrl = '') {
       // The real seven-day PostgreSQL comparison is synchronous (~171s locally).
       // A fresh parent makes the UI scenario/seed/horizon explicit, independent of live overlays.
       const parent = await post('/api/v1/runs', sanitizeCreateRun({
-        initial_cash_cents: 2000000000, duration_steps: (body.days ?? 7) * 24,
+        initial_cash_cents: body.initial_cash_cents, max_overdraft_cents: body.max_overdraft_cents,
+        duration_steps: (body.days ?? 7) * 24,
         dataset_id: body.source_dataset?.dataset_id,
         start_time: body.source_dataset ? undefined : '2026-01-01T00:00:00Z', scenario: body.scenario ?? 'NORMAL', seed: body.seed ?? 42,
       }), options);

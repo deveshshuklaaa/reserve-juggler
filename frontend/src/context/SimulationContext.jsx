@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { treasuryApi } from '../api/client';
 import { DEFAULT_RUN } from '../mocks/constants';
+import { defaultFunding, fundingText } from '../utils/funding';
 
 const SimulationContext = createContext(null);
 const emptyData = { snapshot: null, history: [], transactions: [], decisions: [], forecast: null };
@@ -15,6 +16,9 @@ export function SimulationProvider({ children, api = treasuryApi }) {
   const [comparison, setComparison] = useState(null);
   const [beforeShock, setBeforeShock] = useState(null);
   const [scheduled, setScheduled] = useState(null);
+  // Opening cash and overdraft limit of the current run, and the text shown wherever the user can edit them.
+  const [funding, setFunding] = useState(() => defaultFunding(api.mode));
+  const [amounts, setAmounts] = useState(() => fundingText(funding));
   const [importOpen, setImportOpen] = useState(false);
   const lastStart = useRef(null);
   const attemptedStart = useRef(null);
@@ -63,19 +67,19 @@ export function SimulationProvider({ children, api = treasuryApi }) {
     }
   }, [hydrate]);
 
-  const startSimulation = useCallback(async (create) => {
+  const startSimulation = useCallback(async (create, chosen) => {
     if (lock.current) return;
     const token = ++version.current;
     controller.current?.abort();
     const request = new AbortController(); controller.current = request;
     lock.current = true; setBusy(true); playRef.current = false; setPlaying(false);
-    setError(''); setNotice(''); attemptedStart.current = create;
+    setError(''); setNotice(''); attemptedStart.current = [create, chosen];
     try {
       await api.health({ signal: request.signal });
       const run = await create({ signal: request.signal });
       const snapshot = await hydrate(run.run_id, request.signal, token);
       if (snapshot) {
-        lastStart.current = create; attemptedStart.current = null; setImportOpen(false);
+        lastStart.current = [create, chosen]; attemptedStart.current = null; setFunding(chosen); setAmounts(fundingText(chosen)); setImportOpen(false);
         setComparison(null); setBeforeShock(null); setScheduled(null);
       }
       return snapshot;
@@ -83,18 +87,18 @@ export function SimulationProvider({ children, api = treasuryApi }) {
     finally { if (token === version.current) { lock.current = false; setBusy(false); } }
   }, [api, hydrate]);
 
-  const createRun = useCallback((config = DEFAULT_RUN) => startSimulation((options) => api.createRun(config, options)), [api, startSimulation]);
-  const importCashflows = useCallback((dataset) => {
+  const createRun = useCallback((chosen = funding) => startSimulation((options) => api.createRun({ ...DEFAULT_RUN, ...chosen }, options), chosen), [api, funding, startSimulation]);
+  const importCashflows = useCallback((dataset, chosen = funding) => {
     if (dataset.format === 'organizer' && api.mode === 'real' && api.createRunFromOrganizer) {
-      return startSimulation((options) => api.createRunFromOrganizer(dataset, options));
+      return startSimulation((options) => api.createRunFromOrganizer(dataset, { ...chosen, ...options }), chosen);
     }
     if (dataset.format === 'organizer' || api.mode !== 'mock') {
-      return Promise.reject(new Error('Use an hourly organizer CSV in live mode, or the cash-flow template for local replay.'));
+      return Promise.reject(new Error('Use an hourly treasury CSV in live mode, or the cash-flow template for local replay.'));
     }
-    return startSimulation((options) => api.createRunFromCashflows(dataset, options));
-  }, [api, startSimulation]);
-  const resetRun = useCallback(() => lastStart.current ? startSimulation(lastStart.current) : createRun(), [startSimulation, createRun]);
-  const retryInitialization = useCallback(() => attemptedStart.current ? startSimulation(attemptedStart.current) : createRun(), [startSimulation, createRun]);
+    return startSimulation((options) => api.createRunFromCashflows(dataset, { ...chosen, ...options }), chosen);
+  }, [api, funding, startSimulation]);
+  const resetRun = useCallback(() => lastStart.current ? startSimulation(...lastStart.current) : createRun(), [startSimulation, createRun]);
+  const retryInitialization = useCallback(() => attemptedStart.current ? startSimulation(...attemptedStart.current) : createRun(), [startSimulation, createRun]);
   const openImport = useCallback(() => { playRef.current = false; setPlaying(false); setImportOpen(true); }, []);
   const closeImport = useCallback(() => setImportOpen(false), []);
 
@@ -140,14 +144,14 @@ export function SimulationProvider({ children, api = treasuryApi }) {
   const runComparison = useCallback(async (body) => {
     pause(); setComparison(null);
     const result = await perform((current, signal) => api.runBacktest(current.run_id, { ...body, source_dataset: current.source_dataset }, { signal }));
-    if (result) setComparison(result);
+    if (result) setComparison({ ...result, funding: { initial_cash_cents: body.initial_cash_cents, max_overdraft_cents: body.max_overdraft_cents } });
   }, [api, pause, perform]);
   const refreshComparison = useCallback(async () => {
     const result = await perform((current, signal) => api.getReport(current.run_id, { signal }));
-    if (result) setComparison(result);
+    if (result) setComparison((previous) => ({ ...result, funding: previous?.funding }));
   }, [api, perform]);
 
-  return <SimulationContext.Provider value={{ ...data, busy, playing, error, notice, comparison, beforeShock, scheduled,
+  return <SimulationContext.Provider value={{ ...data, amounts, setAmounts, busy, playing, error, notice, comparison, beforeShock, scheduled,
     playbackBatchSize, setPlaybackBatchSize,
     mode: api.mode, status: busy && !data.snapshot ? 'STARTING' : error ? 'ERROR' : !data.snapshot ? 'IDLE' : data.snapshot.status === 'COMPLETED' ? 'COMPLETED' : playing ? 'RUNNING' : 'PAUSED',
     createRun, resetRun, retryInitialization, initializationFailed: Boolean(error && attemptedStart.current), importCashflows, importOpen, openImport, closeImport, advance, play, pause, refresh, applyScenario, updatePolicy, runComparison, refreshComparison,

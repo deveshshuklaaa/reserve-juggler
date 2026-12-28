@@ -1,3 +1,5 @@
+// Amounts are integer paise. Field names keep the older "_cents" suffix; both are
+// one hundredth of the currency unit.
 export function cents(value) {
   if (!Number.isSafeInteger(value)) throw new TypeError('Expected safe integer cents.');
   return value;
@@ -6,7 +8,7 @@ export function cents(value) {
 export function money(value, compact = false) {
   if (value == null) return '—';
   cents(value);
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD',
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR',
     ...(compact ? { notation: 'compact', minimumFractionDigits: 2, maximumFractionDigits: 2 }
       : { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
   }).format(value / 100);
@@ -21,8 +23,8 @@ export function utc(value, date = false) {
   }).format(new Date(value));
 }
 
-export function dollarsToCents(value) {
-  if (!/^\d+(\.\d{1,2})?$/.test(String(value))) throw new Error('Use a positive USD amount with at most two decimal places.');
+export function rupeesToPaise(value) {
+  if (!/^\d+(\.\d{1,2})?$/.test(String(value))) throw new Error('Use a positive rupee amount with at most two decimal places.');
   const [whole, fraction = ''] = String(value).split('.');
   return cents(Number(whole) * 100 + Number(fraction.padEnd(2, '0')));
 }

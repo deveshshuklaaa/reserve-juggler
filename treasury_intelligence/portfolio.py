@@ -359,8 +359,8 @@ class PortfolioState(PortfolioSource):
     def coherent_snapshot(self):
         if self.source_type == "ORGANIZER_HISTORICAL" and self.native_interval_seconds != 3600:
             raise ValueError("organizer historical observations remain hourly; never fabricate 15-minute rows")
-        if self.source_type == "ORGANIZER_HISTORICAL" and self.currency != "USD":
-            raise ValueError("organizer USD data cannot be silently denominated in another currency")
+        if self.source_type == "ORGANIZER_HISTORICAL" and self.currency != "INR":
+            raise ValueError("the ledger is INR; convert amounts before import, never relabel another currency")
         positions = (self.cash, *self.repo_positions, *self.bond_positions, *self.equity_positions)
         records = (*positions, *self.overdrafts, self.valuation)
         if len({p.id for p in (*positions, *self.overdrafts)}) != len(positions) + len(self.overdrafts):

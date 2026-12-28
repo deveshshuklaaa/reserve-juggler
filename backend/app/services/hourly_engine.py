@@ -18,8 +18,9 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.services.accounting import aggregate_acquisition_price, financial_performance, market_cost_basis, paid_financing_costs, repo_hourly_rates, repo_interest_cents
+from app.services.accounting import aggregate_acquisition_price, financial_performance, market_cost_basis, open_overdrafts, repo_hourly_rates, rupees, repo_interest_cents, unpaid_charge_cents, unpaid_withdrawals
 from app.services.market_execution import emergency_liquidate, execute_market_order, record_market_valuation, TradeRejected
+from app.v1_contracts import DEFAULT_UNPAID_CHARGE_BPS_PER_DAY
 from treasury_intelligence.instrument_economics import usd_to_ledger_cents, percentage_cost_cents
 
 from app.persistence.models import (
@@ -39,6 +40,9 @@ from app.persistence.models import (
     TreasuryDecision as DbTreasuryDecision,
 )
 from app.services.treasury_adapter import (
+    CALIBRATION_REFERENCE,
+    FALLBACK_CALIBRATION,
+    RUNTIME_FORECAST_MODEL,
     build_four_tier_policy,
     evaluate_liquidity_risk,
     get_hourly_forecasts_from_db,
@@ -46,14 +50,17 @@ from app.services.treasury_adapter import (
     get_published_observation,
     hydrate_portfolio_state,
     hydrate_decision_portfolio,
+    price_overnight_reserve,
     recommend_four_tier_allocation_decision,
 )
 
+STRATEGY_ALL_CASH = "ALL_CASH"
 STRATEGY_STATIC = "STATIC"
 STRATEGY_REACTIVE = "REACTIVE"
 STRATEGY_RESERVE_JUGGLER = "RESERVE_JUGGLER"
 
 CANONICAL_STRATEGIES = {
+    "ALL_CASH": STRATEGY_ALL_CASH,
     "STATIC": STRATEGY_STATIC,
     "STATIC_RESERVE": STRATEGY_STATIC,
     "REACTIVE": STRATEGY_REACTIVE,
@@ -63,7 +70,7 @@ CANONICAL_STRATEGIES = {
 
 
 def normalize_strategy_id(strategy_name: str | None) -> str:
-    """Normalizes strategy identifier to canonical ID: STATIC, REACTIVE, or RESERVE_JUGGLER.
+    """Normalizes strategy identifier to canonical ID: ALL_CASH, STATIC, REACTIVE, or RESERVE_JUGGLER.
     
     Accepts both canonical frontend IDs and legacy aliases.
     """
@@ -73,7 +80,7 @@ def normalize_strategy_id(strategy_name: str | None) -> str:
     if key in CANONICAL_STRATEGIES:
         return CANONICAL_STRATEGIES[key]
     raise ValueError(
-        f"Unknown strategy '{strategy_name}'. Expected one of: STATIC, REACTIVE, RESERVE_JUGGLER "
+        f"Unknown strategy '{strategy_name}'. Expected one of: ALL_CASH, STATIC, REACTIVE, RESERVE_JUGGLER "
         f"(or legacy aliases STATIC_RESERVE, REACTIVE_RESERVE)"
     )
 
@@ -105,6 +112,24 @@ def get_active_scenario(run: DbSimulationRun, target_step: int) -> dict[str, Any
             active = event
             
     return active
+
+
+def record_liquidity_breach(session, run, observation, step, shortfall_cents):
+    """Recorded once per hour when paying customers needed borrowing or was not possible."""
+    breach = DbLiquidityBreach(
+        id=uuid4(),
+        run_id=run.id,
+        source_type=run.source_type,
+        dataset_id=run.dataset_id,
+        source_observation_timestamp=observation.timestamp,
+        occurred_at=observation.timestamp,
+        shortfall_cents=shortfall_cents,
+        description=f"Unfunded payout shortfall {rupees(shortfall_cents)} before capped emergency funding.",
+        reference_id=f"breach-{run.id}-{step}",
+    )
+    session.add(breach)
+    session.flush()
+    return breach
 
 
 def execute_hourly_step(
@@ -226,7 +251,7 @@ def execute_hourly_step(
             action_decision = "WITHDRAW"
             decision_amount += total_credit
             decision_explanations.append(
-                f"Matured repo {r.id} principal {r.principal_cents} + {interest_cents} interest credited."
+                f"Matured repo {r.id} principal {rupees(r.principal_cents)} + {rupees(interest_cents)} interest credited."
             )
             orders_executed.append({
                 "instrument": "OVERNIGHT_REPO",
@@ -238,12 +263,29 @@ def execute_hourly_step(
                 "automatic_true_up": False,
             })
 
+    # Customers left waiting are paid before anything is invested or any loan repaid.
+    carried_over_cents, charged_before_cents = unpaid_withdrawals(session.scalar(
+        select(DbTreasuryDecision).where(
+            DbTreasuryDecision.run_id == run.id, DbTreasuryDecision.step == run.current_step)))
+    owed_paid_cents = min(carried_over_cents, cash_acc.balance_cents)
+    if owed_paid_cents > 0:
+        cash_acc.balance_cents -= owed_paid_cents
+        session.add(DbLedgerEntry(
+            id=uuid4(), run_id=run.id, step=target_step, timestamp=None,
+            entry_type="CUSTOMER_WITHDRAWAL_OUTFLOW", amount_cents=owed_paid_cents,
+            balance_before_cents=cash_acc.balance_cents + owed_paid_cents,
+            balance_after_cents=cash_acc.balance_cents,
+            reference_id=f"FLOW-OUT-OWED-{target_step}",
+            source_type=run.source_type, dataset_id=run.dataset_id,
+            source_observation_timestamp=observation.timestamp, event_at=observation.timestamp))
+
     # Contractual settlements due at T are known opening liquidity. Refresh the
     # canonical snapshot after settlement so matured claims cannot be counted twice.
-    session.flush()
-    (portfolio, cash_acc, db_repos, db_bonds, db_equities, db_overdrafts,
-     published_observation) = hydrate_decision_portfolio(
-        session, run, observation, publication_delay_seconds)
+    if orders_executed or owed_paid_cents:
+        session.flush()
+        (portfolio, cash_acc, db_repos, db_bonds, db_equities, db_overdrafts,
+         published_observation) = hydrate_decision_portfolio(
+            session, run, observation, publication_delay_seconds)
     opening_cash_cents = cash_acc.balance_cents
 
     # 3. Opening decision and immediate fills, before unpublished customer flows
@@ -251,9 +293,13 @@ def execute_hourly_step(
     cutoff = get_information_cutoff(observation.timestamp, publication_delay_seconds)
 
     forecasts = None
-    if active_strategy == STRATEGY_STATIC:
+    calibration_reference = None
+    if active_strategy == STRATEGY_ALL_CASH:
         req_reserve = policy_obj.base_buffer_cents
-        strategy_rationale = f"STATIC strategy: fixed buffer of {req_reserve} cents."
+        strategy_rationale = "ALL_CASH baseline: never invests, so any strategy that earns less is destroying value."
+    elif active_strategy == STRATEGY_STATIC:
+        req_reserve = policy_obj.base_buffer_cents
+        strategy_rationale = f"STATIC strategy: fixed buffer of {rupees(req_reserve)}."
     elif active_strategy == STRATEGY_REACTIVE:
         trailing_start = cutoff - timedelta(hours=24)
         recent_obs = list(
@@ -274,11 +320,15 @@ def execute_hourly_step(
             max_withdrawal + (policy_obj.base_buffer_cents // 2),
         )
         strategy_rationale = (
-            f"REACTIVE strategy: buffer set to {req_reserve} cents based on trailing 24h peak withdrawal of {max_withdrawal} cents."
+            f"REACTIVE strategy: buffer set to {rupees(req_reserve)} based on trailing 24h peak withdrawal of {rupees(max_withdrawal)}."
         )
     else:
         forecasts = get_hourly_forecasts_from_db(
             session, run.dataset_id, observation.timestamp, horizon_hours=15,
+            publication_delay_seconds=publication_delay_seconds,
+        )
+        priced_reserve = price_overnight_reserve(
+            session, run.dataset_id, portfolio, policy_obj, published_observation,
             publication_delay_seconds=publication_delay_seconds,
         )
         opt_result = recommend_four_tier_allocation_decision(
@@ -289,12 +339,17 @@ def execute_hourly_step(
             horizon_hours=15,
             risk_aversion=policy_dict.get("risk_aversion", "1"),
             publication_delay_seconds=publication_delay_seconds,
+            priced_reserve=priced_reserve,
         )
+        calibration_reference = CALIBRATION_REFERENCE if priced_reserve else FALLBACK_CALIBRATION
         req_reserve = opt_result.decision.targets.tier0_target_cents
         strategy_rationale = (
-            f"RESERVE_JUGGLER: dynamic required reserve {req_reserve} cents. "
-            f"RESERVE_JUGGLER: canonical optimizer recommended reserve {req_reserve} cents. "
-            f"Summary action: {opt_result.summary_action}."
+            f"RESERVE_JUGGLER: dynamic required reserve {rupees(req_reserve)}. "
+            f"RESERVE_JUGGLER: canonical optimizer recommended reserve {rupees(req_reserve)}. "
+            f"Summary action: {opt_result.summary_action}. "
+            + (f"Reserve priced from {priced_reserve.nights} past nights: covers {priced_reserve.coverage:.0%} without "
+               f"borrowing, {priced_reserve.repo_break_probability:.1%} modeled chance of breaking a repo."
+               if priced_reserve else "Not enough history to price shortfalls yet; using the fixed buffer.")
         )
         for order in opt_result.decision.orders:
             if order.action in {"BUY_BONDS", "SELL_BONDS", "BUY_EQUITIES", "SELL_EQUITIES"}:
@@ -389,7 +444,7 @@ def execute_hourly_step(
                     action_decision = "SWEEP"
                     decision_amount = sweep_cents
                     decision_explanations.append(
-                        f"Canonical optimizer executed repo sweep of {sweep_cents} cents. {strategy_rationale}"
+                        f"Canonical optimizer executed repo sweep of {rupees(sweep_cents)}. {strategy_rationale}"
                     )
                     orders_executed.append({
                         "instrument": "OVERNIGHT_REPO",
@@ -469,7 +524,7 @@ def execute_hourly_step(
             action_decision = "SWEEP"
             decision_amount = sweep_cents
             decision_explanations.append(
-                f"17:00 sweep window open. Swept {sweep_cents} cents excess cash into overnight repo. {strategy_rationale}"
+                f"17:00 sweep window open. Swept {rupees(sweep_cents)} excess cash into overnight repo. {strategy_rationale}"
             )
             orders_executed.append({
                 "instrument": "OVERNIGHT_REPO",
@@ -510,7 +565,9 @@ def execute_hourly_step(
     deposits_cents = int(round(observation.deposits_usd * 100))
     withdrawals_cents = int(round(observation.withdrawals_usd * 100))
     inflow_cents = int(Decimal(deposits_cents) * inflow_multiplier)
-    outflow_cents = int(Decimal(withdrawals_cents) * outflow_multiplier) + extra_outflow_cents
+    new_request_cents = int(Decimal(withdrawals_cents) * outflow_multiplier) + extra_outflow_cents
+    # Due now: this hour's requests plus whatever customers are still waiting for.
+    outflow_cents = new_request_cents + carried_over_cents - owed_paid_cents
 
     # Customer Inflow
     if inflow_cents > 0:
@@ -582,7 +639,102 @@ def execute_hourly_step(
                 )
             )
 
-        # Early repo break check
+        # Borrow first: a night of overdraft interest costs a small fraction of the
+        # penalty for breaking a repo or the haircut on selling bonds or equities.
+        outstanding = sum(session.scalars(select(DbOverdraftLiability.outstanding_principal_cents).where(
+            DbOverdraftLiability.run_id == run.id)))
+        capacity = (max(0, policy_obj.max_overdraft_cents - outstanding)
+                    if policy_obj.allow_overdraft and closing_observation is not None else 0)
+        borrow_cents = min(cash_shortfall, capacity)
+        breach = None
+        if borrow_cents > 0:
+            breach = record_liquidity_breach(session, run, observation, target_step, cash_shortfall)
+
+            od_ref = f"overdraft-{run.id}-{target_step}"
+            od_liability = DbOverdraftLiability(
+                id=uuid4(),
+                run_id=run.id,
+                source_type=run.source_type,
+                dataset_id=run.dataset_id,
+                source_observation_timestamp=observation.timestamp,
+                borrowed_at=observation.timestamp,
+                borrowed_cents=borrow_cents,
+                outstanding_principal_cents=borrow_cents,
+                repaid_principal_cents=0,
+                apr_pct=closing_observation.emergency_overdraft_penalty_apr_pct,
+                financing_cost_cents=0,
+                breach_id=breach.id,
+                reference_id=od_ref,
+            )
+            session.add(od_liability)
+            session.flush()
+
+            cash_before_borrow = cash_acc.balance_cents
+            cash_acc.balance_cents += borrow_cents
+
+            od_ledger = DbLedgerEntry(
+                id=uuid4(),
+                run_id=run.id,
+                step=target_step,
+                timestamp=None,
+                entry_type="OVERDRAFT_DRAW_BORROW",
+                amount_cents=borrow_cents,
+                balance_before_cents=cash_before_borrow,
+                balance_after_cents=cash_acc.balance_cents,
+                reference_id=f"OD-DRAW-{target_step}",
+                source_type=run.source_type,
+                dataset_id=run.dataset_id,
+                source_observation_timestamp=observation.timestamp,
+                event_at=observation.timestamp,
+            )
+            session.add(od_ledger)
+            session.flush()
+
+            session.add(
+                DbOverdraftMovement(
+                    id=uuid4(),
+                    run_id=run.id,
+                    liability_id=od_liability.id,
+                    occurred_at=observation.timestamp,
+                    kind="BORROW",
+                    principal_cents=borrow_cents,
+                    financing_cost_cents=0,
+                    cash_delta_cents=borrow_cents,
+                    ledger_entry_id=od_ledger.id,
+                    reference_id=f"od-mov-{target_step}",
+                    source_type=run.source_type,
+                    dataset_id=run.dataset_id,
+                    source_observation_timestamp=observation.timestamp,
+                )
+            )
+
+            cash_before_financed = cash_acc.balance_cents
+            cash_acc.balance_cents -= borrow_cents
+            session.add(
+                DbLedgerEntry(
+                    id=uuid4(),
+                    run_id=run.id,
+                    step=target_step,
+                    timestamp=None,
+                    entry_type="CUSTOMER_WITHDRAWAL_OUTFLOW",
+                    amount_cents=borrow_cents,
+                    balance_before_cents=cash_before_financed,
+                    balance_after_cents=cash_acc.balance_cents,
+                    reference_id=f"FLOW-OUT-FINANCED-{target_step}",
+                    source_type=run.source_type,
+                    dataset_id=run.dataset_id,
+                    source_observation_timestamp=observation.timestamp,
+                    event_at=observation.timestamp,
+                )
+            )
+
+            action_decision = "LIQUIDITY_WARNING"
+            decision_explanations.append(
+                f"Cash deficit of {rupees(borrow_cents)} covered via emergency overdraft."
+            )
+            cash_shortfall -= borrow_cents
+
+        # Borrowing limit used up (or overdraft disabled): break repos if allowed.
         if policy_obj.allow_early_repo_redemption and cash_shortfall > 0:
             active_repos = [r for r in db_repos if r.status in ("ACTIVE", "LOCKED")]
             for r in active_repos:
@@ -661,8 +813,8 @@ def execute_hourly_step(
                     )
                 )
 
-        # Sell real market holdings before residual emergency borrowing. Whole
-        # positions are closed; all unused proceeds stay in checking cash.
+        # Last, sell real market holdings. Whole positions are closed; unused
+        # proceeds go to checking and repay the overdraft below.
         market_positions = (
             (db_bonds if policy_obj.allow_bond_liquidation else [])
             + (db_equities if policy_obj.allow_emergency_equity_liquidation else []))
@@ -688,122 +840,12 @@ def execute_hourly_step(
                 "action": "EMERGENCY_LIQUIDATION", "position_id": str(position.id),
                 "amount_cents": quote.net_liquidation_proceeds_cents})
 
-        if cash_shortfall > 0:
-            # Overdraft draw
-            breach_ref = f"breach-{run.id}-{target_step}"
-            breach = DbLiquidityBreach(
-                id=uuid4(),
-                run_id=run.id,
-                source_type=run.source_type,
-                dataset_id=run.dataset_id,
-                source_observation_timestamp=observation.timestamp,
-                occurred_at=observation.timestamp,
-                shortfall_cents=cash_shortfall,
-                description=f"Unfunded payout shortfall {cash_shortfall} cents before capped emergency funding.",
-                reference_id=breach_ref,
-            )
-            session.add(breach)
-            session.flush()
-
-            outstanding = sum(session.scalars(select(DbOverdraftLiability.outstanding_principal_cents).where(
-                DbOverdraftLiability.run_id == run.id)))
-            capacity = (max(0, policy_obj.max_overdraft_cents - outstanding)
-                        if policy_obj.allow_overdraft and closing_observation is not None else 0)
-            cash_shortfall = min(cash_shortfall, capacity)
-            if cash_shortfall > 0:
-                od_ref = f"overdraft-{run.id}-{target_step}"
-                od_liability = DbOverdraftLiability(
-                    id=uuid4(),
-                    run_id=run.id,
-                    source_type=run.source_type,
-                    dataset_id=run.dataset_id,
-                    source_observation_timestamp=observation.timestamp,
-                    borrowed_at=observation.timestamp,
-                    borrowed_cents=cash_shortfall,
-                    outstanding_principal_cents=cash_shortfall,
-                    repaid_principal_cents=0,
-                    apr_pct=closing_observation.emergency_overdraft_penalty_apr_pct,
-                    financing_cost_cents=0,
-                    breach_id=breach.id,
-                    reference_id=od_ref,
-                )
-                session.add(od_liability)
-                session.flush()
-
-                cash_before_borrow = cash_acc.balance_cents
-                cash_acc.balance_cents += cash_shortfall
-
-                od_ledger = DbLedgerEntry(
-                    id=uuid4(),
-                    run_id=run.id,
-                    step=target_step,
-                    timestamp=None,
-                    entry_type="OVERDRAFT_DRAW_BORROW",
-                    amount_cents=cash_shortfall,
-                    balance_before_cents=cash_before_borrow,
-                    balance_after_cents=cash_acc.balance_cents,
-                    reference_id=f"OD-DRAW-{target_step}",
-                    source_type=run.source_type,
-                    dataset_id=run.dataset_id,
-                    source_observation_timestamp=observation.timestamp,
-                    event_at=observation.timestamp,
-                )
-                session.add(od_ledger)
-                session.flush()
-
-                session.add(
-                    DbOverdraftMovement(
-                        id=uuid4(),
-                        run_id=run.id,
-                        liability_id=od_liability.id,
-                        occurred_at=observation.timestamp,
-                        kind="BORROW",
-                        principal_cents=cash_shortfall,
-                        financing_cost_cents=0,
-                        cash_delta_cents=cash_shortfall,
-                        ledger_entry_id=od_ledger.id,
-                        reference_id=f"od-mov-{target_step}",
-                        source_type=run.source_type,
-                        dataset_id=run.dataset_id,
-                        source_observation_timestamp=observation.timestamp,
-                    )
-                )
-
-                cash_before_financed = cash_acc.balance_cents
-                cash_acc.balance_cents -= cash_shortfall
-                session.add(
-                    DbLedgerEntry(
-                        id=uuid4(),
-                        run_id=run.id,
-                        step=target_step,
-                        timestamp=None,
-                        entry_type="CUSTOMER_WITHDRAWAL_OUTFLOW",
-                        amount_cents=cash_shortfall,
-                        balance_before_cents=cash_before_financed,
-                        balance_after_cents=cash_acc.balance_cents,
-                        reference_id=f"FLOW-OUT-FINANCED-{target_step}",
-                        source_type=run.source_type,
-                        dataset_id=run.dataset_id,
-                        source_observation_timestamp=observation.timestamp,
-                        event_at=observation.timestamp,
-                    )
-                )
-
-                action_decision = "LIQUIDITY_WARNING"
-                decision_explanations.append(
-                    f"Cash deficit of {cash_shortfall} cents covered via emergency overdraft."
-                )
+        if cash_shortfall > 0 and breach is None:
+            record_liquidity_breach(session, run, observation, target_step, cash_shortfall)
 
     # 5. Overdraft repayment & hourly interest accrual
-    active_ods = list(
-        session.scalars(
-            select(DbOverdraftLiability).where(
-                DbOverdraftLiability.run_id == run.id,
-            )
-        )
-    )
-    paid_costs = paid_financing_costs(session, run.id)
-    for od in sorted(active_ods, key=lambda loan: (loan.borrowed_at, str(loan.id))):
+    active_ods, paid_costs = open_overdrafts(session, run.id)
+    for od in active_ods:
         hourly_fee = int(
             Decimal(od.outstanding_principal_cents)
             * (od.apr_pct / Decimal("100"))
@@ -876,6 +918,7 @@ def execute_hourly_step(
         unpaid_fee = (od.financing_cost_cents or 0) - paid_costs.get(od.id, 0)
         fee_payment = min(cash_acc.balance_cents, unpaid_fee)
         if fee_payment > 0:
+            paid_costs[od.id] = paid_costs.get(od.id, 0) + fee_payment
             before_fee = cash_acc.balance_cents
             cash_acc.balance_cents -= fee_payment
             fee_ledger = DbLedgerEntry(
@@ -901,13 +944,21 @@ def execute_hourly_step(
     paid_outflow_cents = sum(session.scalars(select(DbLedgerEntry.amount_cents).where(
         DbLedgerEntry.run_id == run.id, DbLedgerEntry.step == target_step,
         DbLedgerEntry.entry_type == "CUSTOMER_WITHDRAWAL_OUTFLOW")))
-    unpaid_outflow_cents = outflow_cents - paid_outflow_cents
+    total_due_cents = new_request_cents + carried_over_cents
+    unpaid_outflow_cents = total_due_cents - paid_outflow_cents
+    unpaid_charge = unpaid_charge_cents(unpaid_outflow_cents, policy_dict.get(
+        "unpaid_charge_bps_per_day", DEFAULT_UNPAID_CHARGE_BPS_PER_DAY))
+    unpaid_charge_total = charged_before_cents + unpaid_charge
+    if carried_over_cents:
+        decision_explanations.append(
+            f"Paid {rupees(min(carried_over_cents, paid_outflow_cents))} of {rupees(carried_over_cents)} "
+            "owed to customers from earlier hours.")
     if unpaid_outflow_cents:
         executed_decision = False
         action_decision = "LIQUIDITY_WARNING"
         decision_explanations.append(
-            f"{unpaid_outflow_cents} cents remain unpaid; overdraft disabled or principal cap exhausted. "
-            "No unfunded payout leg was executed; unpaid requests are not automatically retried.")
+            f"{rupees(unpaid_outflow_cents)} remain unpaid; overdraft disabled or principal cap exhausted. "
+            f"They are paid first as soon as cash arrives; {rupees(unpaid_charge)} charged against the result this hour.")
 
     # 6. Mark to Market & Valuations
     # Re-query after fills: opening hydration must not hide newly acquired lots.
@@ -968,21 +1019,15 @@ def execute_hourly_step(
         position.accrued_interest_cents = repo_interest_cents(session, position, target_timestamp, publication_delay_seconds)
     tier1_accrued = sum(position.accrued_interest_cents for position in active_repos_after)
 
-    all_ods = list(
-        session.scalars(
-            select(DbOverdraftLiability).where(
-                DbOverdraftLiability.run_id == run.id,
-            )
-        )
-    )
-    od_borrowing = sum(o.outstanding_principal_cents for o in all_ods)
-    paid_costs = paid_financing_costs(session, run.id)
-    od_fees = sum((o.financing_cost_cents or 0) - paid_costs.get(o.id, 0) for o in all_ods)
+    od_borrowing = sum(o.outstanding_principal_cents for o in active_ods)
+    od_fees = sum((o.financing_cost_cents or 0) - paid_costs.get(o.id, 0) for o in active_ods)
     total_liabilities = od_borrowing + od_fees
 
     gross_assets = cash_acc.balance_cents + tier1_principal + tier1_accrued + tier2_mkt_val + tier3_mkt_val
     net_value = gross_assets - total_liabilities
     realized_returns, net_benefit = financial_performance(session, run, net_value)
+    # A charge against the result only: no cash leaves and no bank is owed.
+    net_benefit -= unpaid_charge_total
 
     # Haircut and slippage
     tier2_haircut_pct = closing_observation.tier2_bond_liquidation_haircut_pct if closing_observation else Decimal("2")
@@ -1032,7 +1077,7 @@ def execute_hourly_step(
     # 7. Record Treasury Decision
     if not decision_explanations:
         decision_explanations = [
-            f"Holding cash balance of {cash_acc.balance_cents} cents. Required reserve: {req_reserve} cents. {strategy_rationale}"
+            f"Holding cash balance of {rupees(cash_acc.balance_cents)}. Required reserve: {rupees(req_reserve)}. {strategy_rationale}"
         ]
 
     details = {
@@ -1044,11 +1089,11 @@ def execute_hourly_step(
             "observation_cutoff": cutoff.isoformat(),
             "market_observation_timestamp": published_observation.timestamp.isoformat() if published_observation else None,
             "closing_market_observation_timestamp": closing_observation.timestamp.isoformat() if closing_observation else None,
-            "calibration": "fallback-baseline-v1", "model_evaluation": None,
+            "calibration": calibration_reference, "model_evaluation": None,
         },
         "strategy": active_strategy,
         "opening_checking_cents": opening_cash_cents,
-        "execution_order": "contractual_settlements,opening_orders,customer_flows,financing,closing_valuation",
+        "execution_order": "contractual_settlements,owed_withdrawals,opening_orders,customer_flows,financing,closing_valuation",
         "reserve_check": {
             "required_reserve_cents": req_reserve,
             "closing_cash_cents": cash_acc.balance_cents,
@@ -1070,8 +1115,10 @@ def execute_hourly_step(
     details["payout"] = {
         "receipt_version": "runtime-execution-v1", "run_id": str(run.id), "step": target_step,
         "recommendation_reference": None, "source_observation_timestamp": observation.timestamp.isoformat(),
-        "requested_amount_cents": outflow_cents, "executed_amount_cents": paid_outflow_cents,
+        "requested_amount_cents": total_due_cents, "executed_amount_cents": paid_outflow_cents,
+        "new_request_cents": new_request_cents, "carried_over_cents": carried_over_cents,
         "unpaid_amount_cents": unpaid_outflow_cents,
+        "unpaid_charge_cents": unpaid_charge, "unpaid_charge_total_cents": unpaid_charge_total,
         "status": "EXECUTED" if not unpaid_outflow_cents else ("PARTIALLY_EXECUTED" if paid_outflow_cents else "FAILED"),
         "settlement_status": "PAID" if not unpaid_outflow_cents else ("PARTIALLY_PAID" if paid_outflow_cents else "UNPAID"),
         "reason": ("All requested funds settled" if not unpaid_outflow_cents else
@@ -1082,10 +1129,10 @@ def execute_hourly_step(
         "remaining_financial_liability_cents": total_liabilities,
         "ledger_entry_ids": [str(e.id) for e in payout_ledgers],
         "overdraft_ledger_entry_ids": [str(e.id) for e in draw_ledgers],
-        "automatic_retry": False,
+        "automatic_retry": True,
     }
     # Freeze per-hour financing receipts so later repayment cannot rewrite history.
-    loan_states = {loan.id: loan for loan in all_ods}
+    loan_states = {loan.id: loan for loan in active_ods}
     details["financing"] = [{
         "receipt_version": "runtime-execution-v1", "run_id": str(run.id), "step": target_step,
         "recommendation_reference": None, "movement_id": str(m.id), "liability_id": str(m.liability_id),
@@ -1117,7 +1164,7 @@ def execute_hourly_step(
         required_reserve_cents=req_reserve,
         available_liquidity_cents=cash_acc.balance_cents,
         expected_inflow_cents=inflow_cents,
-        expected_outflow_cents=outflow_cents,
+        expected_outflow_cents=new_request_cents,
         uncertainty_cents=forecasts[0].supplied_uncertainty_buffer_cents if forecasts else 0,
     )
     session.add(db_decision)
@@ -1218,6 +1265,8 @@ def execute_hourly_step(
             "total_realized_returns_cents": realized_returns,
             "total_unrealized_returns_cents": tier1_accrued + tier2_unrealized + tier3_unrealized,
             "net_financial_benefit_cents": net_benefit,
+            "unpaid_outstanding_cents": unpaid_outflow_cents,
+            "unpaid_charge_cents": unpaid_charge_total,
             "checking_cents": cash_acc.balance_cents,
             "required_reserve_cents": req_reserve,
             "deployable_surplus_cents": deployable_surplus_cents,
@@ -1263,7 +1312,7 @@ def execute_hourly_step(
             "peak_shortfall_cents": 0,
             "uncertainty_buffer_cents": forecasts[0].supplied_uncertainty_buffer_cents if (forecasts and len(forecasts) > 0) else 0,
             "operational_buffer_cents": policy_obj.base_buffer_cents,
-            "model_version": "hourly-seasonal-naive-v1" if active_strategy == STRATEGY_RESERVE_JUGGLER else "none",
+            "model_version": RUNTIME_FORECAST_MODEL if active_strategy == STRATEGY_RESERVE_JUGGLER else "none",
         },
         "four_tier": four_tier_dict,
     }

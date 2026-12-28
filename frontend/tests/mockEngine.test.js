@@ -38,6 +38,38 @@ describe('deterministic mock treasury engine', () => {
     expect(result.failed_payouts).toBeGreaterThan(0); expect(result.decision.action).toBe('LIQUIDITY_WARNING');
     expect(result.decision.executed).toBe(false);
   });
+  it('borrows before breaking a locked position, then repays from later cash', () => {
+    const run = createEngine({ policy: { allow_early_redemption: true } });
+    const principal = run.positions[0].principal_cents;
+    scheduleScenario(run, { scenario: 'LIQUIDITY_SHOCK', parameters: { shock_cents: 2500000000 } });
+    advanceEngine(run);
+    expect(run.borrowed).toBeGreaterThan(0); expect(run.penalties).toBe(0);
+    expect(run.positions[0].principal_cents).toBe(principal);
+    const owed = run.borrowed;
+    for (let step = 0; step < 40; step++) advanceEngine(run);
+    expect(run.borrowed).toBeLessThan(owed); expect(run.penalties).toBe(0);
+  });
+  it('breaks a position only for payouts beyond the overdraft limit', () => {
+    const run = createEngine({ policy: { allow_early_redemption: true } });
+    scheduleScenario(run, { scenario: 'LIQUIDITY_SHOCK', parameters: { shock_cents: 3300000000 } });
+    advanceEngine(run);
+    expect(run.penalties).toBeGreaterThan(0); expect(run.failed_payouts).toBe(0);
+  });
+  it('keeps retrying unpaid withdrawals, charges for the wait and pays them in full', () => {
+    const run = createEngine();
+    scheduleScenario(run, { scenario: 'LIQUIDITY_SHOCK', parameters: { shock_cents: 3100000000 } });
+    const first = advanceEngine(run); const owed = first.unpaid_outstanding_cents;
+    expect(owed).toBeGreaterThan(0);
+    expect(first.unpaid_charge_cents).toBe(Math.ceil(owed / 9600));
+    expect(first.net_benefit_cents).toBe(-first.borrowing_costs_cents - first.unpaid_charge_cents);
+    let requested = run.history.at(-1).requested_outflow_cents;
+    while (run.owed > 0 && run.step < run.config.duration_steps) {
+      const result = advanceEngine(run); requested += run.history.at(-1).requested_outflow_cents;
+      if (run.owed > 0) { expect(result.checking_cents).toBe(0); expect(result.decision.action).not.toBe('SWEEP'); }
+    }
+    expect(run.owed).toBe(0); expect(run.outflow_total).toBe(requested);
+    const charged = run.unpaid_charges; advanceEngine(run); expect(run.unpaid_charges).toBe(charged);
+  });
   it('preserves position terms when policy changes', () => {
     const run = createEngine(); const original = { ...run.positions[0] };
     setPolicy(run, { lock_steps: 4, vault_rate_bps: 900, allow_early_redemption: true });
@@ -68,12 +100,21 @@ describe('deterministic mock treasury engine', () => {
     const baseline = createEngine(); advanceEngine(baseline); advanceEngine(baseline); advanceEngine(baseline);
     expect(run.history[3].inflow_cents - baseline.history[3].inflow_cents).toBe(amount); expect(run.delayed).toHaveLength(0);
   });
-  it('compares all three strategies on identical external demand', () => {
+  it('warns when no strategy had enough money to pay everyone', () => {
+    const { funding_shortfall: short, results } = backtest({ scenario: 'LIQUIDITY_SHOCK', days: 7, seed: 2026, parameters: { shock_cents: 10000000000 } });
+    expect(results.every((r) => r.failed_payouts > 0)).toBe(true);
+    expect(short).toMatchObject({ opening_cash_cents: 2600000000, overdraft_limit_cents: 1000000000 });
+    expect(short.peak_need_cents).toBeGreaterThan(3600000000);
+    expect(short.extra_cash_needed_cents).toBeGreaterThanOrEqual(short.peak_need_cents - 3600000000);
+    expect(backtest({ scenario: 'NORMAL', days: 7, seed: 2026 }).funding_shortfall).toBeNull();
+  });
+  it('compares all four strategies on identical external demand', () => {
     const result = backtest({ scenario: 'HIGH_WITHDRAWAL', days: 7, seed: 2026 });
-    expect(result.results.map((r) => r.strategy)).toEqual(['STATIC', 'REACTIVE', 'RESERVE_JUGGLER']);
+    expect(result.results.map((r) => r.strategy)).toEqual(['ALL_CASH', 'STATIC', 'REACTIVE', 'RESERVE_JUGGLER']);
+    expect(result.results[0]).toMatchObject({ strategy: 'ALL_CASH', sweeps: 0 });
     expect(new Set(result.results.map((r) => r.inflow_cents)).size).toBe(1);
-    expect(new Set(result.results.map((r) => r.paid_outflow_cents + r.failed_payout_cents)).size).toBe(1);
+    expect(new Set(result.results.map((r) => r.paid_outflow_cents + r.unpaid_outstanding_cents)).size).toBe(1);
     expect(result.model_evaluation).toBe(null);
-    for (const r of result.results) expect(r.net_benefit_cents).toBe(r.realized_interest_cents - r.penalties_cents - r.borrowing_costs_cents);
+    for (const r of result.results) expect(r.net_benefit_cents).toBe(r.realized_interest_cents - r.penalties_cents - r.borrowing_costs_cents - r.unpaid_charge_cents);
   });
 });

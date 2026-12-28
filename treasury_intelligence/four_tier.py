@@ -136,7 +136,7 @@ class MarketPosition(FourTierContract):
 
     @model_validator(mode="after")
     def marked_value(self):
-        # Index units are normalized dollar exposure per index point, not exchange lots.
+        # Index units are normalized rupee exposure per index point, not exchange lots.
         precision = len(self.index_units.as_tuple().digits) + len(self.observed_price_index.as_tuple().digits) + 20
         with localcontext() as ctx:
             ctx.prec = max(28, precision)
@@ -186,7 +186,7 @@ class CostBreakdown(FourTierContract):
 class FourTierPortfolioState(FourTierContract):
     as_of: LocalTimestamp
     timestamp_basis: Literal["timezone_unspecified"] = "timezone_unspecified"
-    currency: Literal["USD"] = "USD"
+    currency: Literal["INR"] = "INR"
     cash: Tier0CashPosition
     repos: tuple[Tier1RepoPosition, ...] = ()
     bonds: tuple[Tier2BondPosition, ...] = ()

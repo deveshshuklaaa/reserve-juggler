@@ -61,7 +61,7 @@ class ForecastResolution(str, Enum):
 
 
 class HourlyCashFlowBucket(FourTierContract):
-    """Native hourly cash-flow bucket with decimal USD amounts and integer cents."""
+    """Native hourly cash-flow bucket with decimal rupee amounts and integer paise."""
     timestamp: LocalTimestamp
     deposits_usd: NonnegativeDecimal
     withdrawals_usd: NonnegativeDecimal
@@ -658,6 +658,80 @@ def hourly_seasonal_naive_forecast(
     )
 
 
+WEEK_HOURS = 168
+WEEKDAY_MEAN_WEEKS = 4
+WEEKDAY_MEAN_MODEL = "hourly-weekday-mean-v1"
+
+
+def weekday_mean_flows(flows: Sequence[tuple[int, int]], start: int, horizon_hours: int) -> list[tuple[int, int]]:
+    """Average the same weekday and hour over the last four published weeks.
+
+    `flows` are contiguous hourly (deposits, withdrawals) cents and `start` is the
+    index of the first forecast hour. Requires at least one published week.
+    """
+    result = []
+    for target in range(start, start + horizon_hours):
+        rows = [flows[i] for i in range(target - WEEK_HOURS, target - (WEEKDAY_MEAN_WEEKS + 1) * WEEK_HOURS, -WEEK_HOURS)
+                if 0 <= i < len(flows)]
+        if not rows:
+            raise ValueError("weekday forecast needs a published observation from a previous week")
+        result.append(tuple(max(0, round(sum(row[k] for row in rows) / len(rows))) for k in (0, 1)))
+    return result
+
+
+def hourly_weekday_mean_forecast(
+    history: Sequence[Any],
+    *,
+    as_of: datetime,
+    horizon_hours: int = 24,
+    start_at: datetime | None = None,
+    model_version: str = WEEKDAY_MEAN_MODEL,
+    uncertainty_multiplier: Decimal | float = Decimal("1.0"),
+) -> HourlyForecastResult:
+    """Same-weekday average. Falls back to seasonal-naive until a full week is published.
+
+    Weekend outflows are far larger than weekday ones, which yesterday's flows cannot show.
+    """
+    validate_hourly_forecast_inputs(history, as_of=as_of, horizon_hours=horizon_hours)
+    fallback = lambda: hourly_seasonal_naive_forecast(history, as_of=as_of, horizon_hours=horizon_hours,
+        start_at=start_at, model_version=f"{model_version}-fallback-seasonal-naive",
+        uncertainty_multiplier=uncertainty_multiplier)
+    if len(history) < WEEK_HOURS:
+        return fallback()
+    clock = lambda row: getattr(row, "timestamp", getattr(row, "start_at", None))
+    last_at = clock(history[-1])
+    first = start_at if start_at is not None else max(as_of, last_at + timedelta(hours=1))
+    if first.tzinfo is not None or first.minute or first.second or first.microsecond or first < as_of:
+        raise ValueError("start_at must be a naive hourly datetime at or after as_of")
+    # Four weeks of misses need another four weeks of inputs behind them.
+    recent = history[-(2 * WEEKDAY_MEAN_WEEKS + 1) * WEEK_HOURS:]
+    flows = [_extract_amounts(row)[3:5] for row in recent]
+    start = len(flows) + int((first - last_at) / timedelta(hours=1)) - 1
+    if start + horizon_hours - WEEK_HOURS > len(flows):
+        return fallback()  # publication lag plus horizon reaches beyond last week's rows
+    predicted = weekday_mean_flows(flows, start, horizon_hours)
+    misses = []
+    for i in range(max(WEEK_HOURS, len(flows) - WEEKDAY_MEAN_WEEKS * WEEK_HOURS), len(flows)):
+        deposits, withdrawals = weekday_mean_flows(flows, i, 1)[0]
+        misses.append(flows[i][0] - flows[i][1] - deposits + withdrawals)
+    spread = math.sqrt(sum(miss * miss for miss in misses) / len(misses)) if misses else 0.0
+    if not misses:  # exactly one week: nothing to score yet, so use the spread of the flows
+        nets = [deposits - withdrawals for deposits, withdrawals in flows]
+        mean = sum(nets) / len(nets)
+        spread = math.sqrt(sum((net - mean) ** 2 for net in nets) / len(nets))
+    uncertainty = int(round(spread * float(uncertainty_multiplier)))
+    return HourlyForecastResult(
+        generated_at=as_of, model_version=model_version, resolution="1h", horizon_hours=horizon_hours,
+        points=tuple(HourlyForecastPoint(start_at=first + timedelta(hours=i), predicted_deposits_cents=deposits,
+            predicted_withdrawals_cents=withdrawals, predicted_net_flow_cents=deposits - withdrawals,
+            supplied_uncertainty_buffer_cents=uncertainty) for i, (deposits, withdrawals) in enumerate(predicted)),
+        metadata=ForecastRiskMetadata(model_version=model_version, generated_at=as_of,
+            training_data_through=last_at, granularity_hours=1, net_flow_target="deposits_minus_withdrawals",
+            uncertainty_status="provisional_uncalibrated", evaluation_reference=None,
+            notes=(f"Resolution: 1h; Horizon: {horizon_hours}h",
+                   f"Mean of the same weekday and hour over up to {WEEKDAY_MEAN_WEEKS} weeks")))
+
+
 def forecast_hourly_cashflows(
     history: Sequence[Any],
     *,
@@ -700,6 +774,10 @@ def forecast_hourly_cashflows(
             publication_delay_seconds=publication_delay_seconds,
         )
 
+    if model_version == WEEKDAY_MEAN_MODEL:
+        return hourly_weekday_mean_forecast(history, as_of=as_of, horizon_hours=horizon_hours,
+            start_at=start_at, uncertainty_multiplier=mult)
+
     if "rolling" in model_version:
         return hourly_rolling_mean_forecast(
             history,
@@ -738,7 +816,7 @@ def load_organizer_dataset(
     Expected CSV structure:
     - 16 comma-separated columns matching OrganizerHourlyObservation field names.
     - Naive ISO timestamps 'YYYY-MM-DD HH:MM:SS' on the hour.
-    - deposits_usd, withdrawals_usd, net_flow_usd in decimal USD.
+    - deposits_usd, withdrawals_usd, net_flow_usd in decimal rupees (the names are historical).
     - Boolean strings 'True' / 'False' for repo window flags.
     - Market quotes, yields, indices, haircut percentages.
     

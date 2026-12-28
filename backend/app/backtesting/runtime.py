@@ -3,10 +3,11 @@
 No prices, yields, cash flows, strategy actions, or posting amounts are calculated
 here. Incomplete receipts are errors, not opportunities to repair the executor.
 """
+from contextlib import nullcontext
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.data.organizer import EXPECTED_COLUMNS, HourlyObservation
@@ -15,8 +16,9 @@ from app.persistence.models import (
     LiquidityBreach, OrganizerObservation, OverdraftLiability, OverdraftMovement,
     PortfolioValuation, PositionValuation, SimulationRun, TreasuryDecision,
 )
+from app.services.accounting import unpaid_withdrawals
 from app.services.hourly_engine import execute_hourly_step
-from .contracts import EngineState, HourReceipt
+from .contracts import STRATEGIES, EngineState, HourReceipt
 from .protocol import DecisionFrame, EngineCapabilities, ExecutionFrame, HourlyRun, RunSpec
 from .service import EngineContractError, SharedEngineUnavailable, observation_digest
 
@@ -41,11 +43,13 @@ class RuntimeReceiptUnavailable(EngineContractError):
 
 
 class PersistedHourlyRun:
-    def __init__(self, session: Session, spec: RunSpec, owns_session: bool = False):
+    def __init__(self, session: Session, spec: RunSpec, owns_session: bool = False,
+                 *, hourly_savepoints: bool = True):
         from app.services.treasury_adapter import forecast_history_scope
         self.session = session
         self.spec = spec
         self.owns_session = owns_session
+        self.hourly_savepoints = hourly_savepoints
         self.closed = False
         self._forecast_scope = forecast_history_scope(session)
         self._forecast_scope.__enter__()
@@ -76,7 +80,9 @@ class PersistedHourlyRun:
             raise EngineContractError("Execution frame/token does not identify the agreed source hour")
         # Validation and posting must share one savepoint. Never leave a mutated
         # ledger behind when the strict receipt reader rejects the execution.
-        with self.session.begin_nested():
+        # A caller that already rolls back the whole evaluation opts out: hundreds
+        # of savepoints in one transaction slow every later row visibility check.
+        with self.session.begin_nested() if self.hourly_savepoints else nullcontext():
             execute_hourly_step(self.session, self.spec.run_id, expected_step=frame.step, strategy=self.spec.strategy)
             receipt = read_hour_receipt(self.session, self.spec.run_id, frame.step + 1)
             if receipt.timestamp != timestamp or receipt.source_digest != frame.source_digest:
@@ -104,13 +110,14 @@ class SharedRuntimeFactory:
     )
     blocking_reasons = RUNTIME_BLOCKERS
 
-    def __init__(self, session: Session | None = None, session_factory=None):
+    def __init__(self, session: Session | None = None, session_factory=None, *, hourly_savepoints=True):
         self.session = session
+        self.hourly_savepoints = hourly_savepoints
         self.session_factory = session_factory
         if session is not None or session_factory is not None:
             self.capabilities = EngineCapabilities(
                 engine_version="hourly-runtime-1d943ee", integration_sha=RUNTIME_SHA,
-                execution_kind="SHARED", strategies=("STATIC", "REACTIVE", "RESERVE_JUGGLER"),
+                execution_kind="SHARED", strategies=STRATEGIES,
                 scenarios=("NORMAL", "HIGH_WITHDRAWAL", "LOW_DEPOSIT", "SETTLEMENT_DELAY", "LIQUIDITY_SHOCK"),
             )
             self.blocking_reasons = RUNTIME_BLOCKERS
@@ -165,7 +172,8 @@ class SharedRuntimeFactory:
                 for event in sorted(scenario_requests, key=lambda item: item.effective_step):
                     apply_simulation_scenario(session, spec.run_id, event)
                 session.flush()
-            return PersistedHourlyRun(session, spec, owns_session=owns_session)
+            return PersistedHourlyRun(session, spec, owns_session=owns_session,
+                                      hourly_savepoints=self.hourly_savepoints)
         except Exception:
             if owns_session:
                 session.close()
@@ -184,7 +192,7 @@ def _valuation(session, run_id, timestamp):
     return rows[0]
 
 
-def _state(session, run_id, valuation):
+def _state(session, run_id, valuation, unpaid_outstanding_cents):
     pos_vals = session.execute(
         select(PositionValuation.unrealized_pnl_cents).where(
             PositionValuation.run_id == run_id, PositionValuation.valued_at == valuation.valued_at
@@ -192,21 +200,19 @@ def _state(session, run_id, valuation):
     ).scalars().all()
     unrealized_mkt_pnl = sum(pos_vals)
 
-    loans_rows = session.execute(
+    totals = {kind: (int(principal), int(cost)) for kind, principal, cost in session.execute(
         select(
             OverdraftMovement.kind,
-            OverdraftMovement.cash_delta_cents,
-            OverdraftMovement.financing_cost_cents,
-            OverdraftMovement.principal_cents,
+            func.coalesce(func.sum(OverdraftMovement.principal_cents), 0),
+            func.coalesce(func.sum(OverdraftMovement.financing_cost_cents), 0),
         ).where(
             OverdraftMovement.run_id == run_id,
             OverdraftMovement.occurred_at < valuation.valued_at,
-        )
-    ).all()
-    borrowing_principal = sum(row[3] if row[0] == "BORROW" else -row[3]
-                              for row in loans_rows if row[0] in ("BORROW", "REPAYMENT"))
-    unpaid_costs = (sum(row[2] for row in loans_rows if row[0] == "FINANCING_COST")
-                    - sum(row[2] for row in loans_rows if row[0] == "REPAYMENT"))
+        ).group_by(OverdraftMovement.kind)
+    )}
+    borrowed, repaid, accrued = (totals.get(kind, (0, 0)) for kind in ("BORROW", "REPAYMENT", "FINANCING_COST"))
+    borrowing_principal = borrowed[0] - repaid[0]
+    unpaid_costs = accrued[1] - repaid[1]
 
     return EngineState(
         checking_cents=valuation.tier0_cash_cents,
@@ -218,6 +224,7 @@ def _state(session, run_id, valuation):
         accrued_interest_cents=valuation.tier1_value_cents - valuation.tier1_principal_cents,
         unrealized_market_pnl_cents=unrealized_mkt_pnl,
         net_asset_value_cents=valuation.net_portfolio_value_cents,
+        unpaid_outstanding_cents=unpaid_outstanding_cents,
     )
 
 
@@ -262,6 +269,10 @@ def read_hour_receipt(session: Session, run_id: UUID, step: int) -> HourReceipt:
         expected_paid_outflow = payout_info.get("executed_amount_cents", decision.expected_outflow_cents)
         unpaid_payout_amount = payout_info.get("unpaid_amount_cents", 0)
         payout_status = payout_info.get("status")
+        due = expected_paid_outflow + unpaid_payout_amount
+        if (payout_info.get("requested_amount_cents", due) != due
+                or due != decision.expected_outflow_cents + payout_info.get("carried_over_cents", 0)):
+            raise RuntimeReceiptUnavailable("Amount due must be new requests plus what earlier hours left unpaid")
         failed_count = 1 if (payout_status in ("FAILED", "PARTIALLY_EXECUTED") or unpaid_payout_amount > 0) else 0
     else:
         expected_paid_outflow = decision.expected_outflow_cents
@@ -310,7 +321,18 @@ def read_hour_receipt(session: Session, run_id: UUID, step: int) -> HourReceipt:
         if m.kind == "FINANCING_COST" and m.cash_delta_cents != 0:
             raise RuntimeReceiptUnavailable("Financing cost movement must have zero cash delta")
 
-    initial, closing = _state(session, run.id, previous), _state(session, run.id, current)
+    previous_decision = session.scalar(select(TreasuryDecision).where(
+        TreasuryDecision.run_id == run.id, TreasuryDecision.step == step - 1))
+    owed_before, charged_before = unpaid_withdrawals(previous_decision)
+    owed_after, charged_after = unpaid_withdrawals(decision)
+    if (payout_info or {}).get("carried_over_cents", 0) != owed_before:
+        raise RuntimeReceiptUnavailable("Unpaid withdrawals from the previous hour were not carried over")
+    if charged_after - charged_before != (payout_info or {}).get("unpaid_charge_cents", 0):
+        raise RuntimeReceiptUnavailable("Charges for unpaid withdrawals do not add up")
+    # Oldest requests are paid first, so only new ones can become newly unpaid.
+    newly_unpaid = min(unpaid_payout_amount, decision.expected_outflow_cents)
+    initial = _state(session, run.id, previous, owed_before)
+    closing = _state(session, run.id, current, owed_after)
     cash = session.scalar(select(CashAccount).where(CashAccount.run_id == run.id))
     if step == run.current_step and (cash is None or cash.balance_cents != closing.checking_cents):
         raise RuntimeReceiptUnavailable("Latest valuation and cash account disagree")
@@ -335,7 +357,8 @@ def read_hour_receipt(session: Session, run_id: UUID, step: int) -> HourReceipt:
         transaction_costs_cents=tx_costs,
         borrowing_costs_cents=borrowing_costs, paid_borrowing_costs_cents=paid_borrowing_costs,
         reserve_breaches=len(breaches), emergency_events=len(breaches),
-        failed_payouts=failed_count, unpaid_payouts_cents=unpaid_payout_amount,
+        failed_payouts=failed_count, unpaid_payouts_cents=newly_unpaid,
+        unpaid_charge_cents=charged_after - charged_before,
         sweeps=sum(m.kind == "INVESTMENT" for m in movements),
         event_ids=tuple(f"{type(row).__name__}:{row.id}" for row in
                         (*ledgers, *movements, *loans, *breaches, decision, current, *pos_vals_curr)),

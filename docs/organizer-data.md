@@ -89,7 +89,7 @@ validated dataset is returned after an error.
 - 8,760 hourly observations, 16 columns, from 2026-01-01 00:00:00 through
   2026-12-31 23:00:00; source timezone unspecified.
 - Measured reconciliation: 6,642 exact matches, 2,118 one-cent differences,
-  zero other differences, +$0.10 total residual.
+  zero other differences, +₹0.10 total residual.
 
 These are measured properties of this file, not hard-coded loader allowances.
 There is no trading, portfolio execution, engine integration, or synthetic-data

@@ -68,7 +68,11 @@ describe('imported CSV mock replay', () => {
       expect(current.checking_cents).toBeGreaterThanOrEqual(0);
       expect(Number.isSafeInteger(netAssets)).toBe(true);
     }
-    expect(run.failed_payouts).toBe(1);
+    // The first withdrawal stays unpaid for all three steps but only goes unpaid once.
+    expect(run.failed_payouts).toBe(3);
+    const requested = run.history.reduce((sum, item) => sum + item.requested_outflow_cents, 0);
+    expect(run.failed_amount).toBeLessThan(5000000000 + 100);
+    expect(run.outflow_total + run.owed).toBe(requested);
   });
 
   it.each([
@@ -93,7 +97,7 @@ describe('imported CSV mock replay', () => {
       initial_checking_cents: 900000000, initial_vault_cents: 120000000 };
     const result = backtest(input, { vault_rate_bps: 725, lock_steps: 2 });
     expect(result).toMatchObject({ scenario: 'NORMAL', duration_steps: 9, label: 'Imported cash-flow replay', input_source: { type: 'CSV' } });
-    expect(result.results).toHaveLength(3);
+    expect(result.results).toHaveLength(4);
     for (const strategy of result.results) {
       expect(strategy.history[0]).toMatchObject({ checking_cents: 900000000, vault_cents: 120000000 });
       expect(strategy).toMatchObject({ inflow_cents: 80000, paid_outflow_cents: 60000, duration_steps: 9 });

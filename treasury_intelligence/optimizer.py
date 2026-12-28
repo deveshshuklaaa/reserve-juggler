@@ -80,8 +80,8 @@ class AllocationOptimizerRequest(Contract):
     @model_validator(mode="after")
     def source_and_horizon(self):
         p = self.liquidity.portfolio
-        if p.currency != "USD":
-            raise ValueError("quantity conventions are explicitly USD; no implicit FX conversion")
+        if p.currency != "INR":
+            raise ValueError("quantity conventions are explicitly INR; no implicit FX conversion")
         if self.rewards.time_basis != p.time_basis or self.rewards.assumptions_available_at > p.as_of:
             raise ValueError("reward assumptions must share the clock and be available at decision time")
         if self.rewards.holding_hours > self.liquidity.planning_horizon_hours:

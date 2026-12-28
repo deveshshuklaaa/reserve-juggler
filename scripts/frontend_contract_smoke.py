@@ -56,9 +56,9 @@ MAX_SAFE_INTEGER = 9007199254740991  # Number.MAX_SAFE_INTEGER (2**53 - 1)
 ISO_UTC_SUFFIX = re.compile(r"Z$|\+00:00$")
 
 # Frontend Strategy Arena strategy IDs (frontend/src/mocks/constants.js)
-ARENA_STRATEGY_IDS = ("STATIC", "REACTIVE", "RESERVE_JUGGLER")
+ARENA_STRATEGY_IDS = ("ALL_CASH", "STATIC", "REACTIVE", "RESERVE_JUGGLER")
 # Published contract strategy IDs (contracts/openapi.yaml, backend v1_contracts.py)
-DOCUMENTED_STRATEGY_IDS = ("STATIC_RESERVE", "REACTIVE_RESERVE", "RESERVE_JUGGLER")
+DOCUMENTED_STRATEGY_IDS = ("ALL_CASH", "STATIC_RESERVE", "REACTIVE_RESERVE", "RESERVE_JUGGLER")
 
 SCENARIO_ENUMS = ("NORMAL", "HIGH_WITHDRAWAL", "LOW_DEPOSIT",
                   "SETTLEMENT_DELAY", "LIQUIDITY_SHOCK")
@@ -71,7 +71,8 @@ DIRECTIONS = ("INFLOW", "OUTFLOW")
 ARENA_FLAT_METRICS = (
     "realized_interest_cents", "average_checking_cents", "penalties_cents",
     "borrowing_costs_cents", "borrowing_outstanding_cents", "reserve_breaches",
-    "emergency_events", "failed_payouts", "failed_payout_cents", "sweeps",
+    "emergency_events", "failed_payouts", "failed_payout_cents",
+    "unpaid_outstanding_cents", "unpaid_charge_cents", "sweeps",
     "net_benefit_cents", "inflow_cents", "paid_outflow_cents",
 )
 # FinancialMetrics fields required by the published contract.
@@ -79,7 +80,8 @@ CONTRACT_METRICS = (
     "realized_interest_cents", "accrued_interest_cents", "average_checking_cents",
     "average_vault_cents", "redemption_penalties_cents",
     "emergency_borrowing_cost_cents", "emergency_events", "reserve_breaches",
-    "failed_payouts", "unpaid_cents", "net_benefit_cents",
+    "failed_payouts", "unpaid_cents", "unpaid_outstanding_cents",
+    "unpaid_charge_cents", "net_benefit_cents",
 )
 
 ICONS = {"PASS": "[PASS]", "FAIL": "[FAIL]", "SKIP": "[SKIP]"}
@@ -504,10 +506,10 @@ def check_create(smoke: Smoke, name: str, args, base: str, created: dict) -> Non
             fail(f"RunCreated.checking_cents {balance} != the requested initial "
                  f"cash {args.initial_cash_cents}")
         smoke.note(f"initial checking balance confirmed at "
-                   f"${balance / 100:,.2f} ({balance} integer cents)")
+                   f"₹{balance / 100:,.2f} ({balance} integer cents)")
     else:
         smoke.note("RunCreated response carries no checking_cents; the checklist "
-                   "demo evidence expects the initial $20,000,000 balance there")
+                   "demo evidence expects the initial ₹2,00,00,000 balance there")
     vault = created.get("vault_locked_cents")
     if vault is not None and not nonneg_cents(vault):
         fail(f"RunCreated.vault_locked_cents {vault!r} must be nonnegative "
@@ -566,7 +568,7 @@ def check_snapshot(smoke: Smoke, name: str, args, base: str,
     audit_snapshot_contract_extras(smoke, created["run_id"], data)
     balance = data.get("checking_cents")
     smoke.note(f"root snapshot: step {data['step']}, checking balance "
-               f"${balance / 100:,.2f} at {data['timestamp']}")
+               f"₹{balance / 100:,.2f} at {data['timestamp']}")
 
 
 def run_path(base: str, run_id: str, resource: str = "") -> str:
@@ -1019,7 +1021,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--initial-cash-cents", type=money,
                         default=2_000_000_000,
                         help="initial checking cash in integer cents "
-                             "(default 2000000000 = $20,000,000)")
+                             "(default 2000000000 = ₹2,00,00,000)")
     parser.add_argument("--duration-steps", type=int, default=192,
                         help="run duration steps (default 192 = 2 days of "
                              "15-minute steps)")
@@ -1107,7 +1109,7 @@ def main(argv=None) -> int:
     print(f"  base URL     : {base} {'(in-process TestClient)' if args.in_process else ''}")
     print(f"  mode         : {'mock fixtures tolerated' if args.allow_mock else 'REAL BACKEND REQUIRED'}")
     print(f"  initial cash : {args.initial_cash_cents} cents "
-          f"(${args.initial_cash_cents / 100:,.2f})")
+          f"(₹{args.initial_cash_cents / 100:,.2f})")
     print(f"  seed         : {args.seed}   scenario: {args.scenario}")
 
     smoke.run("1. GET /health", lambda: check_health(smoke, "1. GET /health",

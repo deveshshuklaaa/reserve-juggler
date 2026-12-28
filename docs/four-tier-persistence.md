@@ -43,7 +43,7 @@ renamed. That previously invalid SQL could not install the v1 schema as written.
 
 ## Precision and time
 
-- Source USD amounts, percentage rates, indices, duration and quantities use
+- Source rupee amounts (`_usd` column names are historical), percentage rates, indices, duration and quantities use
   unbounded PostgreSQL `NUMERIC` and Python `Decimal`. There is no bps conversion,
   fixed-scale rounding, or replacement of supplied `net_flow_usd`.
 - Account, trade, cost and valuation money uses `BIGINT` integer cents. Bind

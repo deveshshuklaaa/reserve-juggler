@@ -69,7 +69,7 @@ describe('RJ-M1-14 frontend boundary', () => {
   it('never fabricates Monte Carlo risk or a winning strategy in advanced panels', () => {
     render(<><StressMatrix snapshot={{ checking_cents: 0, vault_locked_cents: 0, vault_redeemable_cents: 0 }} /><ArenaAnalytics results={[{ strategy: 'STATIC_RESERVE', net_benefit_cents: -100, failed_payouts: 2 }]} /></>);
     expect(screen.getByText('Risk result not supplied')).toBeInTheDocument();
-    expect(screen.getByText('-$1.00')).toBeInTheDocument();
+    expect(screen.getByText('-₹1.00')).toBeInTheDocument();
     expect(screen.queryByText(/99.99%|Winner|2.45/)).not.toBeInTheDocument();
   });
 });

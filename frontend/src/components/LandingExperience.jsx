@@ -172,9 +172,9 @@ export default function LandingExperience() {
           {/* Clean, Simple Metrics Bar */}
           <div className="hero-stat-row">
             <div className="hero-stat-item">
-              <span className="stat-label">Demo capital</span>
-              <strong className="stat-num">$20.0M</strong>
-              <small className="stat-caption">Simulated starting balance</small>
+              <span className="stat-label">Sample opening cash</span>
+              <strong className="stat-num">₹2Cr</strong>
+              <small className="stat-caption">No real funds</small>
             </div>
             <div className="hero-stat-divider" />
             <div className="hero-stat-item">
@@ -197,14 +197,14 @@ export default function LandingExperience() {
         {/* Smooth scroll prompt to Window 2 */}
         <div className="landing-scroll-cue">
           <a href="#interactive-lab" className="window-scroll-prompt">
-            <span>Scroll to explore the mock simulator</span>
+            <span>Scroll to see the trade-off</span>
             <ArrowDown size={15} />
           </a>
         </div>
       </PresentationScene>
 
       {/* Window 2: Full-Screen Hands-On Simulator Playground */}
-      <PresentationScene number="02" className="window-sandbox-section" id="interactive-lab" aria-label="Interactive Sandbox Simulator">
+      <PresentationScene number="02" className="window-sandbox-section" id="interactive-lab" aria-label="Interactive liquidity preview">
         <InteractiveSandbox />
 
         {/* Smooth scroll prompt to Window 3 */}
@@ -219,7 +219,7 @@ export default function LandingExperience() {
       {/* Window 3: Full-Screen Strategy Comparison Arena */}
       <PresentationScene number="03" className="landing-story-compact" id="landing-story" aria-label="Explore Reserve Juggler">
         <div className="story-compact-header">
-          <span className="apple-kicker">ONE SCENARIO. THREE STRATEGIES.</span>
+          <span className="apple-kicker">ONE SCENARIO. FOUR STRATEGIES.</span>
           <h2>
             Compare the paths.<br />
             <span>Let the results decide.</span>
@@ -295,7 +295,7 @@ export default function LandingExperience() {
             <span>of cash management.</span>
           </h2>
           <p>
-            Start with $20M in simulated cash. Explore the Command Center, Shock Lab, and Strategy Arena.
+            Start with ₹2 crore of sample cash. Explore the Command Center, Shock Lab, and Strategy Arena.
           </p>
           <CapitalFlow />
 
@@ -306,7 +306,7 @@ export default function LandingExperience() {
           </div>
 
           <div className="finale-perks">
-            <span><CheckCircle2 size={14} className="text-green" /> 100% Free Demo</span>
+            <span><CheckCircle2 size={14} className="text-green" /> Sample data included</span>
             <span><CheckCircle2 size={14} className="text-green" /> Zero Real Funds</span>
             <span><CheckCircle2 size={14} className="text-green" /> Reproducible Scenarios</span>
           </div>

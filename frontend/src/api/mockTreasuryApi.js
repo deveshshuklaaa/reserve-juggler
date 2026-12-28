@@ -11,6 +11,11 @@ function delay(ms, signal) {
     signal?.addEventListener('abort', abort, { once: true });
   });
 }
+// The app's funding fields, under the names the preview engine uses.
+function engineFunding({ initial_cash_cents, max_overdraft_cents, ...body } = {}) {
+  return { ...body, ...(initial_cash_cents != null && { initial_checking_cents: initial_cash_cents }),
+    ...(max_overdraft_cents != null && { overdraft_limit_cents: max_overdraft_cents }) };
+}
 export function createMockApi({ latency = 100 } = {}) {
   const runs = new Map(); let counter = 0;
   const get = (id) => { const run = runs.get(id); if (!run) throw new MockError('Simulation not found.', 404); return run; };
@@ -25,16 +30,16 @@ export function createMockApi({ latency = 100 } = {}) {
     mode: 'mock',
     health: (options) => respond(() => ({ status: 'healthy', mode: 'mock' }), options),
     createRun: (body, options) => respond(() => {
-      const id = `mock-${++counter}`; const run = createEngine(body, id); runs.set(id, run);
+      const id = `mock-${++counter}`; const run = createEngine(engineFunding(body), id); runs.set(id, run);
       return { run_id: id, status: 'PAUSED' };
     }, options, 2),
     // The LIVE adapter explicitly rejects this local-only operation until the
     // backend publishes and implements a cash-flow ingestion contract.
-    createRunFromOrganizer: async () => { throw new Error('Organizer CSV simulation requires live backend mode.'); },
+    createRunFromOrganizer: async () => { throw new Error('Treasury CSV replay requires live backend mode.'); },
     createRunFromCashflows: (dataset, options = {}) => respond(() => {
       const { signal, ...config } = options;
       const id = `mock-${++counter}`;
-      const run = createEngine({ ...config, cashflow_input: dataset }, id); runs.set(id, run);
+      const run = createEngine({ ...engineFunding(config), cashflow_input: dataset }, id); runs.set(id, run);
       return { run_id: id, status: 'PAUSED' };
     }, options, 2),
     getSnapshot: (id, options) => respond(() => validateSnapshot(snapshot(get(id))), options),
@@ -47,9 +52,9 @@ export function createMockApi({ latency = 100 } = {}) {
     getTransactions: (id, options) => respond(() => validateItems({ items: get(id).transactions.slice().reverse().slice(0, 60) }), options),
     runBacktest: (id, body, options) => respond(async () => {
       const run = get(id);
-      const input = run.config.cashflow_input ? { ...body, cashflow_input: run.config.cashflow_input,
-        initial_checking_cents: run.config.initial_checking_cents, initial_vault_cents: run.config.initial_vault_cents,
-        seed: run.config.seed } : body;
+      const { initial_checking_cents, initial_vault_cents, overdraft_limit_cents, cashflow_input, seed } = run.config;
+      const input = { initial_checking_cents, initial_vault_cents, overdraft_limit_cents, ...engineFunding(body),
+        ...(cashflow_input && { cashflow_input, seed }) };
       const result = typeof Worker === 'undefined' ? backtest(input, run.policy) : await new Promise((resolve, reject) => {
         if (options?.signal?.aborted) return reject(new DOMException('Cancelled', 'AbortError'));
         const worker = new Worker(new URL('../mocks/backtest.worker.js', import.meta.url), { type: 'module' });

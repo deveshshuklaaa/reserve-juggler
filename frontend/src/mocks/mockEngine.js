@@ -1,5 +1,6 @@
 import { cents } from '../utils/format';
-import { DEFAULT_POLICY, DEFAULT_RUN, SCENARIOS, STRATEGIES } from './constants';
+import { DEFAULT_POLICY, DEFAULT_RUN, OVERDRAFT_APR_BPS, OVERDRAFT_LIMIT, SCENARIOS, STEPS_PER_DAY, STEPS_PER_YEAR, STRATEGIES, UNPAID_CHARGE_BPS_PER_DAY } from './constants';
+import { MAX_FUNDING_CENTS } from '../utils/funding';
 import { createFourTierPortfolio, createTier0Cash, createTier1Repo, createTier2Bonds, createTier3Equities, createOverdraft } from '../models/fourTier';
 
 // An isolated frontend development ledger, never an authority in real API mode.
@@ -18,6 +19,7 @@ function randomAt(seed, step) {
 }
 const bpsOf = (value, bps) => Number(BigInt(value) * BigInt(bps) / 10000n);
 const STEP_MS = 15 * 60000;
+const netBenefit = (run) => run.yield - run.penalties - run.borrowing_costs - run.unpaid_charges;
 
 // Revalidate the data at the execution boundary. File preview metadata is never
 // trusted to determine money, timestamps, or the length of a mock simulation.
@@ -35,7 +37,7 @@ function validateCashflows(dataset) {
     integer(row.outflow_cents, 0, 100000000000, `CSV row ${index + 1} outflow`);
     totalInflow += row.inflow_cents; totalOutflow += row.outflow_cents;
     check(totalInflow <= 1000000000000 && totalOutflow <= 1000000000000,
-      'CSV cash flows exceed the mock replay limit of $10 billion per direction.');
+      'CSV cash flows exceed the mock replay limit of ₹1,000 crore per direction.');
     if (index > 0) {
       const gap = time - previousTime;
       if (index === 1) interval = gap;
@@ -70,7 +72,7 @@ export function validatePolicy(input) {
 }
 
 export function createEngine(input = {}, id = 'mock-run-1', strategy = 'RESERVE_JUGGLER') {
-  const config = { ...DEFAULT_RUN, ...input };
+  const config = { ...DEFAULT_RUN, overdraft_limit_cents: OVERDRAFT_LIMIT, ...input };
   if (Object.hasOwn(input, 'cashflow_input')) {
     config.cashflow_input = validateCashflows(input.cashflow_input);
     config.start_time = new Date(Date.parse(config.cashflow_input.start_time) - STEP_MS).toISOString();
@@ -80,14 +82,15 @@ export function createEngine(input = {}, id = 'mock-run-1', strategy = 'RESERVE_
   integer(config.duration_steps, 1, 2880, 'Duration');
   check(config.step_minutes === 15, 'The mock supports 15-minute steps.');
   check(typeof config.start_time === 'string' && config.start_time.endsWith('Z') && Number.isFinite(Date.parse(config.start_time)), 'Use an ISO UTC start time.');
-  integer(config.initial_checking_cents, 0, 100000000000, 'Checking');
+  integer(config.initial_checking_cents, 0, MAX_FUNDING_CENTS, 'Opening cash');
+  integer(config.overdraft_limit_cents, 0, MAX_FUNDING_CENTS, 'Overdraft limit');
   integer(config.initial_vault_cents, 0, 100000000000, 'Vault');
   check(STRATEGIES.some((item) => item.id === strategy), 'Unknown strategy.');
   const policy = validatePolicy(input.policy);
   const run = { id, config, strategy, policy, step: 0, checking: config.initial_checking_cents,
     positions: [], transactions: [], decisions: [], history: [], events: [], delayed: [],
     borrowed: 0, yield: 0, penalties: 0, borrowing_costs: 0, failed_payouts: 0,
-    failed_amount: 0, reserve_breaches: 0, sweeps: 0, emergency_events: 0, alerts: [],
+    failed_amount: 0, owed: 0, unpaid_charges: 0, need: 0, peak_need: 0, reserve_breaches: 0, sweeps: 0, emergency_events: 0, alerts: [],
     inflow_total: 0, outflow_total: 0, decision: null };
   if (config.cashflow_input) run.cashflows_by_step = new Map(config.cashflow_input.rows.map((row) => [
     (Date.parse(row.timestamp) - Date.parse(config.start_time)) / STEP_MS, row,
@@ -128,6 +131,7 @@ function forecastBasis(run) {
   return { inflow, outflow, peak, uncertainty, reserve: peak + uncertainty + run.policy.operational_buffer_cents };
 }
 function reserveFor(run) {
+  if (run.strategy === 'ALL_CASH') return run.policy.operational_buffer_cents;
   if (run.strategy === 'STATIC') return 1400000000;
   if (run.strategy === 'REACTIVE') {
     const last = run.history.at(-1);
@@ -141,7 +145,7 @@ function historyPoint(run, inflow, outflow, requestedOutflow = outflow) {
     required_reserve_cents: reserveFor(run), vault_cents: totals.locked + totals.redeemable,
     inflow_cents: inflow, outflow_cents: outflow, requested_outflow_cents: requestedOutflow, net_flow_cents: inflow - outflow,
     realized_interest_cents: run.yield, borrowing_cents: run.borrowed,
-    net_benefit_cents: run.yield - run.penalties - run.borrowing_costs };
+    net_benefit_cents: netBenefit(run) };
 }
 
 export function scheduleScenario(run, input) {
@@ -214,59 +218,63 @@ export function advanceEngine(run, expectedStep = run.step, includeSnapshot = tr
   }
   const inflow = deposit + settlement; const requestedOutflow = withdrawal + shock;
   run.checking += inflow;
-  // Attempt eligible redemption before emergency borrowing to fund payments.
-  let redeemed = 0; let penalty = 0;
-  const redeem = (needed) => {
-    for (const position of run.positions) {
-      if (needed <= 0) break;
-      if (!position.principal_cents || (position.maturity_step > run.step && !position.early_redemption_allowed)) continue;
-      const principal = position.principal_cents;
-      const fee = position.maturity_step > run.step ? bpsOf(principal, position.penalty_bps) : 0;
-      run.checking += principal - fee; redeemed += principal; penalty += fee;
-      needed -= principal - fee; position.principal_cents = 0; position.accrued_cents = 0; position.remainder = 0n;
-    }
-  };
-  if (run.checking < requestedOutflow) redeem(requestedOutflow - run.checking);
-  if (run.checking < requestedOutflow) {
-    const borrowed = Math.min(requestedOutflow - run.checking, Math.max(0, 1000000000 - run.borrowed));
+  run.need += requestedOutflow - inflow; run.peak_need = Math.max(run.peak_need, run.need);
+  // Customers left waiting are paid with this step's payouts, before anything else.
+  const due = requestedOutflow + run.owed;
+  // Same funding order as the engine: cash, then the overdraft up to its limit,
+  // then breaking locked positions that allow it.
+  if (run.checking < due) {
+    const borrowed = Math.min(due - run.checking, Math.max(0, run.config.overdraft_limit_cents - run.borrowed));
     if (borrowed > 0) {
       run.borrowed += borrowed; run.checking += borrowed; run.emergency_events += 1;
-      run.alerts.push({ severity: 'WARNING', message: 'Emergency credit was used to fund customer payouts.' });
+      run.alerts.push({ severity: 'WARNING', message: 'The overdraft was used to fund customer payouts.' });
     }
   }
-  const paid = Math.min(run.checking, requestedOutflow);
+  let redeemed = 0; let penalty = 0;
+  for (const position of run.positions) {
+    if (run.checking >= due) break;
+    if (!position.principal_cents || !position.early_redemption_allowed) continue;
+    const principal = position.principal_cents;
+    const fee = bpsOf(principal, position.penalty_bps);
+    run.checking += principal - fee; redeemed += principal; penalty += fee;
+    position.principal_cents = 0; position.accrued_cents = 0; position.remainder = 0n;
+  }
+  const paid = Math.min(run.checking, due);
   run.checking -= paid;
-  const unpaid = requestedOutflow - paid;
-  if (unpaid > 0) {
-    run.failed_payouts += 1; run.failed_amount += unpaid;
-    run.alerts.push({ severity: 'CRITICAL', message: 'A customer payout could not be fully funded.' });
+  run.owed = due - paid;
+  if (run.owed > 0) {
+    // The oldest requests are paid first, so only new ones can become newly unpaid.
+    run.failed_payouts += 1; run.failed_amount += Math.min(run.owed, requestedOutflow);
+    run.unpaid_charges += Math.ceil(run.owed * UNPAID_CHARGE_BPS_PER_DAY / 10000 / STEPS_PER_DAY);
+    run.alerts.push({ severity: 'CRITICAL', message: 'Customers are still owed money. They are paid first as soon as cash arrives.' });
   }
   run.inflow_total += inflow; run.outflow_total += paid;
-  const cost = run.borrowed > 0 ? Math.max(1, bpsOf(run.borrowed, 1)) : 0;
+  // Interest accrues at the overdraft rate, then spare cash repays the loan.
+  const cost = run.borrowed > 0 ? Math.max(1, Math.round(run.borrowed * OVERDRAFT_APR_BPS / 10000 / STEPS_PER_YEAR)) : 0;
   const paidCost = Math.min(cost, run.checking);
   run.checking -= paidCost; run.borrowing_costs += cost;
   // Unpaid borrowing costs remain liabilities, never silently disappear.
   run.borrowed += cost - paidCost;
+  const repaid = Math.min(run.borrowed, run.checking);
+  run.checking -= repaid; run.borrowed -= repaid;
   const pre = run.checking;
   run.history.push(historyPoint(run, inflow, paid, requestedOutflow));
   const required = reserveFor(run);
   const basis = forecastBasis(run);
   let action = 'HOLD'; let amount = 0; let executed = false;
   if (run.checking < required) {
-    redeem(required - run.checking);
-    if (run.checking < required) {
-      action = 'LIQUIDITY_WARNING'; run.reserve_breaches += 1;
-      run.alerts.push({ severity: 'WARNING', message: 'Checking is below the required reserve. Locked principal is not available liquidity.' });
-    } else { action = 'WITHDRAW'; }
+    // Being below target is a warning, never a reason to pay a break penalty.
+    action = 'LIQUIDITY_WARNING'; run.reserve_breaches += 1;
+    run.alerts.push({ severity: 'WARNING', message: 'Checking is below the required reserve. Locked principal is not available liquidity.' });
     amount = redeemed; executed = redeemed > 0;
-  } else if (run.checking - required >= run.policy.min_sweep_cents && run.checking - required > 0) {
+  } else if (run.strategy !== 'ALL_CASH' && run.checking - required >= run.policy.min_sweep_cents && run.checking - required > 0) {
     action = 'SWEEP'; amount = run.checking - required;
     run.checking -= amount; addPosition(run, amount); run.sweeps += 1; executed = true;
   } else if (redeemed > 0) { action = 'WITHDRAW'; amount = redeemed; executed = true; }
   run.penalties += penalty;
   if (penalty > 0) run.alerts.push({ severity: 'WARNING', message: 'Early vault redemption incurred a penalty; accrued interest was forfeited.' });
   const explanation = action === 'SWEEP' ? ['Checking exceeded the mock reserve and minimum sweep threshold.', 'A new vault position was created using the active policy.']
-    : action === 'WITHDRAW' ? ['Eligible vault principal was redeemed to replenish checking.', penalty ? 'The position’s original early redemption penalty was applied.' : 'No early redemption penalty was required.']
+    : action === 'WITHDRAW' ? ['Vault principal was redeemed because payouts exceeded cash and the overdraft limit.', penalty ? 'The position’s original early redemption penalty was applied.' : 'No early redemption penalty was required.']
     : action === 'LIQUIDITY_WARNING' ? ['The reserve target cannot be fully covered by eligible liquidity.', 'Locked vault principal is excluded unless its original terms permit early redemption.']
     : ['Checking is within the configured reserve corridor.', 'No eligible transfer is required.'];
   run.decision = { id: `D-${run.step}`, timestamp: timestamp(run), action, amount_cents: amount,
@@ -287,14 +295,15 @@ export function advanceEngine(run, expectedStep = run.step, includeSnapshot = tr
 export function snapshot(run) {
   const totals = vaultTotals(run); const basis = forecastBasis(run); const reserve = reserveFor(run);
   return { run_id: run.id, step: run.step, timestamp: timestamp(run), status: run.step >= run.config.duration_steps ? 'COMPLETED' : 'PAUSED',
-    duration_steps: run.config.duration_steps, seed: run.config.seed, currency: 'USD', source: 'mock',
+    duration_steps: run.config.duration_steps, seed: run.config.seed, currency: 'INR', source: 'mock',
     ...(run.config.cashflow_input ? { input_source: inputSource(run) } : {}),
     checking_cents: run.checking, vault_locked_cents: totals.locked, vault_redeemable_cents: totals.redeemable,
     accrued_interest_cents: totals.accrued, required_reserve_cents: reserve,
     deployable_surplus_cents: run.checking - reserve >= run.policy.min_sweep_cents ? Math.max(0, run.checking - reserve) : 0,
     realized_interest_cents: run.yield, penalties_cents: run.penalties, borrowing_costs_cents: run.borrowing_costs,
-    borrowing_outstanding_cents: run.borrowed, net_benefit_cents: run.yield - run.penalties - run.borrowing_costs,
+    borrowing_outstanding_cents: run.borrowed, net_benefit_cents: netBenefit(run),
     reserve_breaches: run.reserve_breaches, failed_payouts: run.failed_payouts,
+    unpaid_outstanding_cents: run.owed, unpaid_charge_cents: run.unpaid_charges,
     policy: clone(run.policy), decision: clone(run.decision), alerts: clone(run.alerts),
     forecast: { horizon_minutes: 1440, peak_shortfall_cents: basis.peak, uncertainty_buffer_cents: basis.uncertainty,
       operational_buffer_cents: run.policy.operational_buffer_cents, model_version: 'mock-observed-baseline-v1', method: 'Observed moving average', risk_percentile: run.policy.risk_percentile, risk_method: 'BUFFER_BASELINE' },
@@ -356,8 +365,20 @@ export function report(run) {
     duration_steps: run.step, realized_interest_cents: run.yield, average_checking_cents: average,
     penalties_cents: run.penalties, borrowing_costs_cents: run.borrowing_costs, borrowing_outstanding_cents: run.borrowed,
     reserve_breaches: run.reserve_breaches, emergency_events: run.emergency_events, failed_payouts: run.failed_payouts,
-    failed_payout_cents: run.failed_amount, sweeps: run.sweeps, net_benefit_cents: run.yield - run.penalties - run.borrowing_costs,
+    failed_payout_cents: run.failed_amount, unpaid_outstanding_cents: run.owed,
+    unpaid_charge_cents: run.unpaid_charges, sweeps: run.sweeps, net_benefit_cents: netBenefit(run),
     inflow_cents: run.inflow_total, paid_outflow_cents: run.outflow_total };
+}
+
+// Null unless opening money plus the overdraft could not cover customers, whatever
+// the strategy. Mirrors the backend's funding_shortfall.
+function fundingShortfall(runs) {
+  const opening = runs[0].config.initial_checking_cents + runs[0].config.initial_vault_cents;
+  const overdraft = runs[0].config.overdraft_limit_cents;
+  const missing = runs[0].peak_need - opening - overdraft;
+  if (missing <= 0 || !runs.every((run) => run.failed_payouts > 0)) return null;
+  return { opening_cash_cents: opening, overdraft_limit_cents: overdraft, peak_need_cents: runs[0].peak_need,
+    extra_cash_needed_cents: missing + Math.min(...runs.map((run) => run.borrowing_costs)) };
 }
 
 export function backtest(input = {}, policy = DEFAULT_POLICY) {
@@ -370,15 +391,15 @@ export function backtest(input = {}, policy = DEFAULT_POLICY) {
   const scenario = cashflows ? 'NORMAL' : input.scenario;
   const selected = input.strategies ?? STRATEGIES.map((item) => item.id);
   check(selected.length > 0 && selected.every((s) => STRATEGIES.some((item) => item.id === s)), 'Select supported strategies.');
+  const runs = [];
   const results = selected.map((strategy) => {
     const config = { seed: input.seed, duration_steps: input.days * 96, policy };
-    if (cashflows) {
-      config.cashflow_input = cashflows;
-      for (const key of ['initial_checking_cents', 'initial_vault_cents']) if (input[key] != null) config[key] = input[key];
-    }
+    if (cashflows) config.cashflow_input = cashflows;
+    for (const key of ['initial_checking_cents', 'initial_vault_cents', 'overdraft_limit_cents']) if (input[key] != null) config[key] = input[key];
     const run = createEngine(config, `backtest-${strategy}`, strategy);
     if (scenario !== 'NORMAL') scheduleScenario(run, { scenario, effective_step: 32, parameters: input.parameters });
     while (run.step < run.config.duration_steps) advanceEngine(run, run.step, false);
+    runs.push(run);
     return { ...report(run), history: run.history.filter((_, index) => index % 16 === 0 || index === run.step) };
   });
   return { status: 'COMPLETED', source: 'mock', scenario, seed: input.seed,
@@ -386,5 +407,5 @@ export function backtest(input = {}, policy = DEFAULT_POLICY) {
     duration_steps: cashflows ? cashflows.duration_steps : input.days * 96,
     label: cashflows ? 'Imported cash-flow replay' : `${input.days}-day treasury outcomes`,
     ...(cashflows ? { input_source: inputSource({ config: { cashflow_input: cashflows } }) } : {}),
-    model_evaluation: null, results };
+    model_evaluation: null, funding_shortfall: fundingShortfall(runs), results };
 }

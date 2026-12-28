@@ -6,7 +6,7 @@
   "source_observation_timestamp": "2026-01-01T17:00:00",
   "as_of": "2026-01-01T17:00:00",
   "native_interval_seconds": 3600,
-  "currency": "USD",
+  "currency": "INR",
   "cash": {
     "time_basis": "UNSPECIFIED",
     "run_id": "00000000-0000-0000-0000-000000000001",

@@ -16,6 +16,10 @@ from app.persistence.repositories import DatasetRepository
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 MAX_UPLOAD_ROWS = 5000
+# Uploads state their currency in the header. The ledger is rupees, so a dollar
+# file must be converted by its owner, never relabelled here. The internal field
+# names (and the bundled sample's headers) still carry the older suffix.
+UPLOAD_COLUMN_NAMES = {name: name.replace('_usd', '_inr') for name in ('deposits_usd', 'withdrawals_usd', 'net_flow_usd')}
 
 
 def invalid(code, message, row=None, field=None):
@@ -31,6 +35,8 @@ def validate_upload(raw: bytes) -> OrganizerDataset:
         invalid('CSV', 'Choose a valid UTF-8 CSV with properly closed quoted fields.')
     while records and not any(cell.strip() for cell in records[-1]):
         records.pop()
+    if records and any(cell in UPLOAD_COLUMN_NAMES for cell in records[0]):
+        invalid('CURRENCY', 'This file is in US dollars. Convert the amounts to rupees and use the _inr column names.')
     count = len(records) - 1
     if not 2 <= count <= MAX_UPLOAD_ROWS:
         invalid('ROW_COUNT', 'Provide between 2 and 5,000 hourly data rows. Empty trailing rows are ignored.')
@@ -45,17 +51,17 @@ def validate_upload(raw: bytes) -> OrganizerDataset:
     digest = hashlib.sha256(raw).hexdigest()
     source = OrganizerDatasetSource(
         Path(f'upload/sha256/{digest}.csv'), dataset_name='uploaded_organizer', expected_row_count=count)
-    dataset = source.load_bytes(raw, ignore_trailing_empty=True)
-    # The financial runtime posts integer USD cents; reject sub-cent customer
+    dataset = source.load_bytes(raw, ignore_trailing_empty=True, column_names=UPLOAD_COLUMN_NAMES)
+    # The financial runtime posts integer paise; reject sub-paisa customer
     # demand rather than silently rounding it. Supplied net-flow diagnostics stay intact.
     for index, observation in enumerate(dataset.observations, 2):
         for field in ('deposits_usd', 'withdrawals_usd'):
             cents = getattr(observation, field) * 100
             if cents != cents.to_integral_value() or cents > 9_007_199_254_740_991:
-                invalid('VALUE', 'Customer flows must be exact cents within the safe integer limit.', index, field)
+                invalid('VALUE', 'Customer flows must be exact paise within the safe integer limit.', index, UPLOAD_COLUMN_NAMES[field])
     for field in ('deposits_usd', 'withdrawals_usd'):
         if sum(getattr(row, field) * 100 for row in dataset.observations) > 9_007_199_254_740_991:
-            invalid('TOTAL', 'Combined customer flows exceed the safe integer limit.', field=field)
+            invalid('TOTAL', 'Combined customer flows exceed the safe integer limit.', field=UPLOAD_COLUMN_NAMES[field])
     return dataset
 
 

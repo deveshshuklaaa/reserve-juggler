@@ -2,8 +2,8 @@
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 
-from sqlalchemy import select, func
-from app.persistence.models import BondPosition, EquityPosition, InvestmentMovement, LedgerEntry, OrganizerObservation, OverdraftMovement, RepoPosition
+from sqlalchemy import func, or_, select
+from app.persistence.models import BondPosition, EquityPosition, InvestmentMovement, LedgerEntry, OrganizerObservation, OverdraftLiability, OverdraftMovement, RepoPosition
 from treasury_intelligence.instrument_economics import usd_to_ledger_cents
 
 
@@ -20,6 +20,23 @@ def financial_performance(session, run, net_asset_value_cents):
             LedgerEntry.run_id == run.id,
             LedgerEntry.entry_type.in_(["CUSTOMER_DEPOSIT_INFLOW", "CUSTOMER_WITHDRAWAL_OUTFLOW"]))))
     return repo_income+realized_market, net_asset_value_cents-run.initial_cash_cents-customer_delta
+
+
+def unpaid_withdrawals(decision):
+    """(still owed to customers, total charged for it so far) after a decision's hour.
+
+    Hours recorded before retries existed dropped what they could not pay, so
+    nothing carries over from them.
+    """
+    payout = ((decision.decision_details_json or {}).get("payout") or {}) if decision is not None else {}
+    if not payout.get("automatic_retry"):
+        return 0, 0
+    return payout["unpaid_amount_cents"], payout["unpaid_charge_total_cents"]
+
+
+def unpaid_charge_cents(owed_cents, bps_per_day):
+    """One hour's charge on money customers are still waiting for, rounded up."""
+    return -(-owed_cents * bps_per_day // 240000)
 
 
 def aggregate_acquisition_price(positions):
@@ -105,16 +122,33 @@ def repo_interest_cents(session, position, as_of, publication_delay_seconds=0):
         return int(interest.to_integral_value(rounding=ROUND_HALF_UP))
 
 
-def paid_financing_costs(session, run_id, before=None):
-    """Cumulative paid expense by loan, distinct from principal repayment."""
-    statement = select(
+def rupees(paise):
+    """Money for people: 2000000000 paise -> ₹2,00,00,000.00 (Indian grouping)."""
+    whole, fraction = divmod(abs(int(paise)), 100)
+    head, tail = str(whole)[:-3], str(whole)[-3:]
+    groups = []
+    while head:
+        groups.insert(0, head[-2:])
+        head = head[:-2]
+    return f"{'-' if paise < 0 else ''}₹{','.join([*groups, tail])}.{fraction:02d}"
+
+
+def open_overdrafts(session, run_id):
+    """Loans still owing principal or interest, oldest first, with interest paid so far.
+
+    Settled loans are skipped in SQL: a long run accumulates hundreds of them.
+    """
+    paid = select(
         OverdraftMovement.liability_id,
-        func.coalesce(func.sum(OverdraftMovement.financing_cost_cents), 0),
+        func.sum(OverdraftMovement.financing_cost_cents).label("cents"),
     ).where(
-        OverdraftMovement.run_id == run_id,
-        OverdraftMovement.kind == "REPAYMENT",
-    )
-    if before is not None:
-        statement = statement.where(OverdraftMovement.occurred_at < before)
-    statement = statement.group_by(OverdraftMovement.liability_id)
-    return {liability_id: int(cents) for liability_id, cents in session.execute(statement)}
+        OverdraftMovement.run_id == run_id, OverdraftMovement.kind == "REPAYMENT",
+    ).group_by(OverdraftMovement.liability_id).subquery()
+    paid_cents = func.coalesce(paid.c.cents, 0)
+    rows = session.execute(select(OverdraftLiability, paid_cents).outerjoin(
+        paid, paid.c.liability_id == OverdraftLiability.id).where(
+        OverdraftLiability.run_id == run_id,
+        or_(OverdraftLiability.outstanding_principal_cents > 0,
+            func.coalesce(OverdraftLiability.financing_cost_cents, 0) > paid_cents),
+    ).order_by(OverdraftLiability.borrowed_at, OverdraftLiability.id)).all()
+    return [loan for loan, _ in rows], {loan.id: int(cents) for loan, cents in rows}

@@ -35,7 +35,8 @@ def test_periods_have_exact_hourly_closing_history(source, request_spec, days, s
 
 def test_actual_reported_accounting_not_cash_profit(source, request_spec):
     result = evaluate(source, request_spec)
-    static, reactive, rich = result.results
+    cash, static, reactive, rich = result.results
+    assert cash.net_benefit_cents == 0
     assert static.net_benefit_cents == 0
     assert reactive.net_benefit_cents == -2
     assert rich.realized_interest_cents == 10
@@ -83,9 +84,9 @@ def test_reproducible_conditions_isolated_starts_and_wire_roundtrip(source, requ
     assert first == second
     assert first.execution_kind == "TEST_DOUBLE" and first.engine_integration_sha is None
     assert ComparisonResult.model_validate_json(first.model_dump_json()) == first
-    starts = [r.spec for r in factory.runs[:3]]
+    starts = [r.spec for r in factory.runs[:len(STRATEGIES)]]
     assert tuple(s.strategy for s in starts) == STRATEGIES
-    assert len({s.run_id for s in starts}) == 3
+    assert len({s.run_id for s in starts}) == len(STRATEGIES)
     for spec in starts:
         assert spec.start == request_spec.start and spec.end_exclusive == request_spec.end_exclusive
         assert spec.initial_capital_cents == request_spec.initial_capital_cents and spec.seed == request_spec.seed

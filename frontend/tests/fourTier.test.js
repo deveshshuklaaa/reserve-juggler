@@ -75,7 +75,7 @@ describe('TASK F1A — Four-Tier Frontend Financial Models & Precision', () => {
       expect(repo.tier).toBe(1);
       expect(repo.status).toBe('LOCKED');
       expect(repo.early_break_fee_bps).toBe(50);
-      // 50 bps of $6M = $30,000 (3,000,000 cents)
+      // 50 bps of ₹6M = ₹30,000 (3,000,000 cents)
       expect(repo.break_fee_cents).toBe(3000000);
       expect(repo.net_redeemable_cents).toBe(597000000);
       expect(repo.entry_time).toBe('17:00');
@@ -118,7 +118,7 @@ describe('TASK F1A — Four-Tier Frontend Financial Models & Precision', () => {
       expect(bond.tier).toBe(2);
       expect(bond.market_value_cents).toBe(411167512);
       expect(bond.unrealized_pnl_cents).toBeGreaterThan(0);
-      // 2.0% haircut on $4,111,675.12
+      // 2.0% haircut on ₹41,11,675.12
       expect(bond.haircut_cents).toBe(Math.round((411167512 * 200) / 10000));
       expect(bond.available_liquidity_cents).toBe(bond.market_value_cents - bond.haircut_cents);
       expect(bond.modified_duration).toBe(4.25);
@@ -130,7 +130,7 @@ describe('TASK F1A — Four-Tier Frontend Financial Models & Precision', () => {
         acquisition_price: '100.0000',
         current_price: '92.5000',
         market_value_cents: 370000000,
-        unrealized_pnl_cents: -30000000, // -$300,000 loss
+        unrealized_pnl_cents: -30000000, // -₹300,000 loss
       });
 
       expect(distressedBond.unrealized_pnl_cents).toBe(-30000000);
@@ -141,7 +141,7 @@ describe('TASK F1A — Four-Tier Frontend Financial Models & Precision', () => {
   describe('Tier 3 — Growth Equities (Volatility, P&L, & Emergency Slippage)', () => {
     it('applies 15% emergency slippage penalty for available liquidation cash', () => {
       const equities = createTier3Equities({
-        market_value_cents: 200000000, // $2,000,000
+        market_value_cents: 200000000, // ₹2,000,000
         cost_basis_cents: 180000000,
         emergency_slippage_bps: 1500,  // 15%
         unrealized_pnl_cents: 20000000,
@@ -150,7 +150,7 @@ describe('TASK F1A — Four-Tier Frontend Financial Models & Precision', () => {
       expect(equities.tier).toBe(3);
       expect(equities.market_value_cents).toBe(200000000);
       expect(equities.unrealized_pnl_cents).toBe(20000000);
-      // 15% slippage on $2M = $300,000 (30,000,000 cents)
+      // 15% slippage on ₹2M = ₹300,000 (30,000,000 cents)
       expect(equities.slippage_cents).toBe(30000000);
       expect(equities.available_liquidity_cents).toBe(170000000);
       expect(equities.volatility_bps).toBe(1650);
@@ -160,7 +160,7 @@ describe('TASK F1A — Four-Tier Frontend Financial Models & Precision', () => {
       const crashedEquities = createTier3Equities({
         cost_basis_cents: 200000000,
         market_value_cents: 140000000,
-        unrealized_pnl_cents: -60000000, // -$600,000 crash
+        unrealized_pnl_cents: -60000000, // -₹600,000 crash
       });
 
       expect(crashedEquities.unrealized_pnl_cents).toBe(-60000000);
@@ -171,7 +171,7 @@ describe('TASK F1A — Four-Tier Frontend Financial Models & Precision', () => {
   describe('Emergency Overdraft Liabilities', () => {
     it('maps outstanding borrowing liability and 10% financing rate', () => {
       const overdraft = createOverdraft({
-        borrowing_outstanding_cents: 50000000, // $500,000 liability
+        borrowing_outstanding_cents: 50000000, // ₹500,000 liability
         financing_rate_bps: 1000,
         financing_cost_cents: 125000,
       });

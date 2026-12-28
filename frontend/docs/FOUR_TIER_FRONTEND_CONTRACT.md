@@ -31,7 +31,7 @@ The platform categorizes institutional assets and liabilities into four distinct
 
 ## 2. Canonical Frontend Data Models
 
-All monetary quantities are represented strictly as **integer USD cents** (`_cents` suffix).  
+All monetary quantities are represented strictly as **integer paise** (`_cents` suffix).  
 Rates, yields, and price index values preserve full precision using decimal strings.
 
 ### Tier 0 — Cash Buffer
@@ -111,7 +111,7 @@ Rates, yields, and price index values preserve full precision using decimal stri
 
 ## 3. Precision & Time Invariants
 
-1. **Integer Cents**: All balance sheet line items, transactions, P&L, and reserve buffers use signed 64-bit safe integer USD cents.
+1. **Integer Cents**: All balance sheet line items, transactions, P&L, and reserve buffers use signed 64-bit safe integer paise.
 2. **Precision-Preserving Decimal Strings**: Quoted prices (e.g. bond index `101.2500`, equity index `445.5000`) and yields must be preserved as strings or formatted with exact decimals without IEEE-754 binary floating-point drift.
 3. **Source Timestamps**:
    - The official historical dataset consists of **8,760 hourly observations**.
