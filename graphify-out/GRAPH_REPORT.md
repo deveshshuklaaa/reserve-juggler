@@ -1,22 +1,22 @@
 # Graph Report - reserve-juggler  (2026-12-28)
 
 ## Corpus Check
-- 263 files · ~276,548 words
+- 263 files · ~277,379 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 18 file(s) not represented in the graph (top: .log 9, (none) 4, .example 2)
 
 ## Summary
-- 3169 nodes · 9105 edges · 149 communities (136 shown, 13 thin omitted)
+- 3171 nodes · 9110 edges · 158 communities (141 shown, 17 thin omitted)
 - Extraction: 89% EXTRACTED · 11% INFERRED · 0% AMBIGUOUS · INFERRED: 1034 edges (avg confidence: 0.93)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d35e1806`
+- Built from commit: `2102617e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- run_service.py
+- v1_contracts.py
 - mockEngine.js
 - test_liquidity_risk.py
 - SimulationContext.jsx
@@ -24,9 +24,9 @@
 - four_tier_demo.py
 - TransactionGenerator
 - test_checkpoint_verification.py
-- Contract
+- api.py
 - execute_hourly_step
-- HourlyForecastConfig
+- reports.py
 - MEMBER3_SPEC.md
 - test_service.py
 - monte_carlo_risk.py
@@ -44,16 +44,16 @@
 - test_ml_forecasting.py
 - package.json
 - test_optimizer.py
-- get_hourly_forecasts_from_db
+- treasury_adapter.py
 - SharedRuntimeFactory
 - backend
-- README.md
-- treasury_intelligence/__init__.py
+- decision-engine.md
+- runs.py
 - CashFlowBucket
 - Quantitative engine contract v1
 - test_monte_carlo_risk.py
 - test_decisions.py
-- HourlyForecastResult
+- advance_simulation_run
 - app/backtesting/__init__.py
 - CashflowImport.jsx
 - treasuryApi.js
@@ -62,34 +62,34 @@
 - canonical.test.jsx
 - react
 - steps
-- runtime.py
+- Reserve Juggler
 - test_persistence.py
 - instrument_economics.py
 - 30. BACKEND TESTING REQUIREMENTS
 - field_validator
 - Cents
-- early_redemption_penalty
+- PolicyPatch
 - 45. FRONTEND TESTING REQUIREMENTS
 - test_hourly_forecasting.py
 - decimal
-- treasury_intelligence/__init__.py
+- Pre-RJ-M1-10 canonical contract check
 - schemas.py
 - test_persistence.py
 - reserve_juggler_v1.simulation_runs
-- app/backtesting/__init__.py
+- README.md
 - optimizer.py
 - Task Log
-- load_organizer_dataset
+- Core runtime release checkpoints
 - HourlyCashFlowBucket
 - main
-- RJ-M1-12 Multi-Asset Monte Carlo Risk Simulation
-- test_api_versioning.py
+- RJ-M1-10 Four-tier liquidity reserve and risk
+- Submission hotfix — reproducible demo
 - 2. Canonical Frontend Data Models
 - 50. PARALLEL DEVELOPMENT RULES
 - 24. DATABASE DESIGN
 - 42. FINAL DELIVERABLES
 - Reserve Juggler backend and engine integration contract
-- hourly_series_168
+- test_shared_engine_integration.py
 - test_payout_execution.py
 - 31. FINANCIAL INVARIANTS
 - treasury_intelligence/test_contracts.py
@@ -101,6 +101,7 @@
 - 49. MEMBER 3 DEVELOPMENT TIMELINE
 - BacktestRequest
 - GRAPHIFY — MANDATORY PROJECT KNOWLEDGE GRAPH
+- BacktestRequest
 - 21. STRESS SCENARIO ENGINE
 - 34. MEMBER 2 DEVELOPMENT TIMELINE
 - 41. DEFINITION OF DONE
@@ -111,6 +112,7 @@
 - 51. MANDATORY DEMO EXPERIENCE
 - 54. FRONTEND DEFINITION OF DONE
 - Reserve Juggler frontend
+- RJ-M1-06 Additive four-tier contracts
 - 12. TRANSACTION DISTRIBUTION MODEL
 - 23. FINANCIAL PERFORMANCE METRICS
 - Frontend architecture
@@ -124,7 +126,7 @@
 - 18. EMERGENCY LIQUIDITY AND PAYOUT FAILURES
 - 22. STRATEGY BACKTESTING
 - 26. API REQUEST AND RESPONSE EXAMPLES
-- test_reports.py
+- BacktestReportService
 - API contract gaps and frontend target
 - F0 — Preserve the existing frontend
 - Frontend handoff — 17 October 2026
@@ -151,11 +153,17 @@
 - 8. VISUAL DESIGN REQUIREMENTS
 - PULL_REQUEST_TEMPLATE.md
 - main.py
+- RJ-M1-08 Four-tier instrument economics
 - GIT MILESTONE RULE — MANDATORY
+- RJ-M1-11 Deterministic constrained allocation optimizer
+- _create_test_run
 - 19. RECENT TRANSACTIONS FEED
 - 3. PROJECT PROBLEM STATEMENT
 - MEMBER 3 — COMPLETE DEVELOPMENT AGENT PROMPT
+- import_dataset
 - test_failed_evaluation_without_hourly_savepoints_leaves_nothing_behind
+- test_backtest_and_report_routes_succeed
+- test_api_endpoint_simulation_step
 
 ## God Nodes (most connected - your core abstractions)
 1. `execute_hourly_step()` - 87 edges
@@ -172,31 +180,31 @@
 ## Surprising Connections (you probably didn't know these)
 - `Chronological Evaluation and Metrics Report` --references--> `HourlyModelEvaluationReport`  [INFERRED]
   docs/member1/ENGINE_CONTRACT.md → treasury_intelligence/ml_forecasting.py
+- `RJ-M1-04 Treasury decisions` --references--> `VaultTerms`  [INFERRED]
+  docs/member1/ENGINE_CONTRACT.md → treasury_intelligence/policy.py
 - `[RJ-M1-11] Four-Tier Treasury Optimizer` --references--> `recommend_four_tier_allocation()`  [INFERRED]
   docs/member1/PROGRESS.md → treasury_intelligence/optimizer.py
 - `Verification` --references--> `read_hour_receipt()`  [INFERRED]
   docs/CSV_IMPORT_WORKFLOW.md → backend/app/backtesting/runtime.py
-- `Core Contracts and Configuration` --references--> `HourlyForecastConfig`  [INFERRED]
-  docs/member1/ENGINE_CONTRACT.md → treasury_intelligence/hourly_forecasting.py
-- `[RJ-M1-07] Official Hourly Forecast Foundation` --references--> `HourlyForecastConfig`  [INFERRED]
-  docs/member1/PROGRESS.md → treasury_intelligence/hourly_forecasting.py
+- `HTTP contract` --references--> `BacktestResult`  [INFERRED]
+  ENGINE_CONTRACT.md → backend/app/v1_contracts.py
 
 ## Import Cycles
 - None detected.
 
-## Communities (149 total, 13 thin omitted)
+## Communities (158 total, 17 thin omitted)
 
-### Community 0 - "run_service.py"
-Cohesion: 0.06
-Nodes (56): DatasetSource, advance(), create_run(), decisions(), forecast(), history(), policy(), report() (+48 more)
+### Community 0 - "v1_contracts.py"
+Cohesion: 0.19
+Nodes (15): get_simulation_decisions(), AggregatesSnapshot, CashFlowBucket, ContractModel, DatasetImported, DecisionRecord, DecisionsResponse, ErrorResponse (+7 more)
 
 ### Community 1 - "mockEngine.js"
 Cohesion: 0.09
 Nodes (59): createMockApi(), delay(), engineFunding(), validateFourTierPortfolio(), DEFAULT_POLICY, DEFAULT_RUN, LIVE_OVERDRAFT_LIMIT, OVERDRAFT_APR_BPS (+51 more)
 
 ### Community 2 - "test_liquidity_risk.py"
-Cohesion: 0.19
-Nodes (35): calculate(), path(), policy(), request(), state(), test_adverse_outflows_monotonically_increase_reserve(), test_bond_equity_stress_and_liquidation_penalties(), test_booked_maturity_not_counted_again_and_duplicate_rejected() (+27 more)
+Cohesion: 0.22
+Nodes (36): calculate(), path(), policy(), request(), state(), test_adverse_outflows_monotonically_increase_reserve(), test_bond_equity_stress_and_liquidation_penalties(), test_booked_maturity_not_counted_again_and_duplicate_rejected() (+28 more)
 
 ### Community 3 - "SimulationContext.jsx"
 Cohesion: 0.09
@@ -207,28 +215,28 @@ Cohesion: 0.11
 Nodes (41): audit_backtest_result(), audit_cents_fields(), audit_four_tier(), audit_snapshot_contract_extras(), backend_down(), check_advance(), check_backtest(), check_create() (+33 more)
 
 ### Community 5 - "four_tier_demo.py"
-Cohesion: 0.08
-Nodes (29): recommend_four_tier_allocation_decision(), observations(), test_demo_bond_quote_is_not_horizon_cash_income(), test_demo_deterministic_reproducibility(), test_demo_json_serialization_roundtrip(), test_full_demo_suite_execution(), test_resolve_organizer_dataset_path(), test_scenario_1_allowed_repo_sweep() (+21 more)
+Cohesion: 0.07
+Nodes (30): observations(), test_demo_bond_quote_is_not_horizon_cash_income(), test_demo_builder_includes_unpaid_financing_liability(), test_demo_deterministic_reproducibility(), test_demo_json_serialization_roundtrip(), test_full_demo_suite_execution(), test_resolve_organizer_dataset_path(), test_scenario_1_allowed_repo_sweep() (+22 more)
 
 ### Community 6 - "TransactionGenerator"
 Cohesion: 0.07
 Nodes (24): TreasuryDecisionEngine, 1. Executive Summary & Verification, 2. Repository Architecture & Component Inspection, 3. Mathematical & Quantitative Engine Placement, 4. File Ownership & Boundary Matrix, 5. Verification Commands & Test Harness, Baseline Test Results at Audit:, Chosen Location: `treasury_intelligence/` & `forecasting/` (+16 more)
 
 ### Community 7 - "test_checkpoint_verification.py"
-Cohesion: 0.06
-Nodes (44): BacktestReportService, _sanitize(), execute_persisted_hour(), OverdraftLiability, TreasuryDecision, apply_simulation_scenario(), ScenarioRequest, Capped financing and payout receipt v1 (+36 more)
+Cohesion: 0.07
+Nodes (39): execute_persisted_hour(), CashAccount, LiquidityBreach, OverdraftLiability, OverdraftMovement, RepoPosition, SourceLinked, apply_simulation_scenario() (+31 more)
 
-### Community 8 - "Contract"
-Cohesion: 0.14
-Nodes (23): [RJ-M1-05] Standalone Treasury Decision Pipeline and Demo, test_pipeline_cli_demo_execution(), test_pipeline_deterministic_reproducibility(), test_pipeline_high_withdrawal_stress(), test_pipeline_json_serialization_roundtrip(), test_pipeline_locked_vault_insufficient_liquidity(), test_pipeline_normal_operation(), test_pipeline_successful_hold() (+15 more)
+### Community 8 - "api.py"
+Cohesion: 0.06
+Nodes (41): [RJ-M1-05] Standalone Treasury Decision Pipeline and Demo, test_pipeline_cli_demo_execution(), test_pipeline_deterministic_reproducibility(), test_pipeline_high_withdrawal_stress(), test_pipeline_json_serialization_roundtrip(), test_pipeline_locked_vault_insufficient_liquidity(), test_pipeline_normal_operation(), test_pipeline_successful_hold() (+33 more)
 
 ### Community 9 - "execute_hourly_step"
-Cohesion: 0.06
-Nodes (46): BondPosition, EquityPosition, InvestmentMovement, LedgerEntry, MarketPosition, PositionLinked, PositionValuation, RepoPosition (+38 more)
+Cohesion: 0.08
+Nodes (28): BondPosition, EquityPosition, InvestmentMovement, LedgerEntry, MarketPosition, financial_performance(), market_cost_basis(), open_overdrafts() (+20 more)
 
-### Community 10 - "HourlyForecastConfig"
-Cohesion: 0.19
-Nodes (8): test_hourly_forecast_config_defaults_and_validation(), hourly_series_168(), test_invalid_backtest_days_rejected(), test_invalid_publication_delay_rejected(), test_public_artifact_admission_includes_calibration_publication(), call(), test_supported_backtest_days_preserve_frontend_aliases(), HourlyForecastConfig
+### Community 10 - "reports.py"
+Cohesion: 0.14
+Nodes (11): BacktestReport, frontend_metrics(), FrontendFinancialMetrics, funding_shortfall(), FundingShortfall, ReportStrategyResult, RunReport, BacktestResult (+3 more)
 
 ### Community 11 - "MEMBER3_SPEC.md"
 Cohesion: 0.03
@@ -236,23 +244,23 @@ Nodes (59): 10. SCREEN 1 — TREASURY COMMAND CENTER, 15. CASH-FLOW CHART, 16. F
 
 ### Community 12 - "test_service.py"
 Cohesion: 0.10
-Nodes (37): journal(), ScriptedFactory, ScriptedRun, state(), receipt(), test_negative_interest_and_unpaid_positive_accrual_remain_separate(), compare(), evaluate() (+29 more)
+Nodes (38): conditions_digest(), journal(), ScriptedFactory, ScriptedRun, state(), receipt(), test_negative_interest_and_unpaid_positive_accrual_remain_separate(), test_comparison_projection_maps_frontend_names_without_hiding_accounting() (+30 more)
 
 ### Community 13 - "monte_carlo_risk.py"
-Cohesion: 0.09
-Nodes (26): evaluate_liquidity_risk(), build_four_tier_policy(), evaluate_liquidity_risk(), generate_hourly_forecast_points(), get_information_cutoff(), _calculate(), calculate_four_tier_liquidity_risk(), collect() (+18 more)
+Cohesion: 0.10
+Nodes (25): Public Signatures and Contracts, RJ-M1-12 Multi-Asset Monte Carlo Risk Simulation, Statistical Methodology and Joint Innovations, [RJ-M1-12] Multi-Asset Monte Carlo Risk, _calculate(), calculate_four_tier_liquidity_risk(), collect(), _ceil() (+17 more)
 
 ### Community 14 - "TreasuryDashboard.jsx"
 Cohesion: 0.11
 Nodes (61): ArenaAnalytics(), amountTick(), amountTooltip(), axis, commonMargin, ComparisonBars(), TimeChart(), tooltip (+53 more)
 
 ### Community 15 - "four_tier.py"
-Cohesion: 0.07
-Nodes (19): _all_assets(), AllocationTarget, CostBreakdown, ExposureConstraint, FourTierContract, FourTierPortfolioState, FourTierRecommendationRequest, FourTierRiskPolicy (+11 more)
+Cohesion: 0.08
+Nodes (21): _all_assets(), AllocationTarget, CostBreakdown, ExposureConstraint, FourTierContract, FourTierPortfolioState, FourTierRecommendationRequest, FourTierRiskPolicy (+13 more)
 
 ### Community 16 - "test_organizer_data.py"
-Cohesion: 0.05
-Nodes (31): Settings, _exact_difference(), HourlyObservation, OrganizerDatasetSource, Current source identity, Organizer historical data foundation, Provenance and diagnostics, Read and validate (+23 more)
+Cohesion: 0.07
+Nodes (18): _exact_difference(), HourlyObservation, Current source identity, Organizer historical data foundation, Provenance and diagnostics, Read and validate, Schema, precision, and immutability, Historical replay (planned, NOT implemented) (+10 more)
 
 ### Community 17 - "Historical backtest service contract"
 Cohesion: 0.04
@@ -263,12 +271,12 @@ Cohesion: 0.08
 Nodes (12): client(), pg_url(), test_accounting_identities(), test_all_five_scenarios_scheduling(), test_enveloped_collections_responses(), test_full_snapshot_validation(), test_normal_hourly_advancement(), test_policy_update_frontend_field_mapping() (+4 more)
 
 ### Community 19 - "treasury_adapter.py"
-Cohesion: 0.08
-Nodes (20): hydrate_portfolio_state(), test_demo_builder_includes_unpaid_financing_liability(), build_demo_portfolio_state(), BondPosition, CashPosition, _check_times(), EquityPosition, FourTierDecisionResult (+12 more)
+Cohesion: 0.07
+Nodes (26): hydrate_portfolio_state(), build_four_tier_policy(), evaluate_liquidity_risk(), generate_hourly_forecast_points(), get_information_cutoff(), hydrate_portfolio_state(), step_simulation_hour(), test_accounting_identities() (+18 more)
 
 ### Community 20 - "test_financial_math.py"
-Cohesion: 0.17
-Nodes (21): RJ-M1-02 pure financial mathematics, context(), maturity(), path(), test_booked_maturity_is_not_counted_again(), test_fourteen_million_reserve(), test_frozen_reserve_api_rounds_up_and_uses_path(), test_invalid_maturity_schedule() (+13 more)
+Cohesion: 0.09
+Nodes (36): RJ-M1-02 pure financial mathematics, Member 1 integration placeholder — NOT AN AGREED ENGINE CONTRACT, context(), maturity(), path(), test_booked_maturity_is_not_counted_again(), test_expected_net_benefit_can_be_negative(), test_five_million_one_day_interest() (+28 more)
 
 ### Community 21 - "test_shortfall_pricing.py"
 Cohesion: 0.11
@@ -276,19 +284,19 @@ Nodes (17): flows(), price(), test_break_risk_is_weighed_against_yield_when_over
 
 ### Community 22 - "reports.py"
 Cohesion: 0.09
-Nodes (21): AccountingMetrics, AccountingTotals, ComparisonResult, Contract, EngineState, HistoryPoint, HourReceipt, ScenarioSpec (+13 more)
+Nodes (23): AccountingMetrics, AccountingTotals, ComparisonResult, Contract, EngineState, HistoryPoint, HourReceipt, ScenarioSpec (+15 more)
 
 ### Community 23 - "SimulationRun"
-Cohesion: 0.08
-Nodes (38): CashAccount, OrganizerObservation, PortfolioValuation, SimulationRun, create_simulation_run(), CreateRunRequest, reconcile(), run_case() (+30 more)
+Cohesion: 0.07
+Nodes (44): OrganizerObservation, PortfolioValuation, SimulationRun, TreasuryDecision, aggregate_acquisition_price(), unpaid_withdrawals(), execute_hourly_step(), get_active_scenario() (+36 more)
 
 ### Community 24 - "organizer.py"
-Cohesion: 0.09
-Nodes (23): _configured_path(), DatasetMetadata, DatasetValidation, DatasetValidationError, _exact_total(), FrozenModel, OrganizerDataset, ReconciliationSummary (+15 more)
+Cohesion: 0.14
+Nodes (19): _configured_path(), DatasetValidation, DatasetValidationError, _exact_total(), FrozenModel, ReconciliationSummary, ValidationIssue, invalid() (+11 more)
 
 ### Community 25 - "test_ml_forecasting.py"
-Cohesion: 0.11
-Nodes (22): [RJ-M1-09] Hourly ML Forecasting and Evaluation, test_chronological_evaluation_framework_metrics(), test_comparison_of_two_lightweight_models(), test_extract_ml_features_timing_and_no_lookahead(), test_fitted_artifact_cannot_be_used_before_calibration_cutoff(), test_forecast_hourly_cashflows_with_ml_model(), test_full_dataset_ml_evaluation_if_present(), test_hourly_ml_forecast_result_contract() (+14 more)
+Cohesion: 0.08
+Nodes (30): [RJ-M1-09] Hourly ML Forecasting and Evaluation, test_hourly_forecast_config_defaults_and_validation(), test_chronological_evaluation_framework_metrics(), test_comparison_of_two_lightweight_models(), test_extract_ml_features_timing_and_no_lookahead(), test_fitted_artifact_cannot_be_used_before_calibration_cutoff(), test_forecast_hourly_cashflows_with_ml_model(), test_hourly_ml_forecast_result_contract() (+22 more)
 
 ### Community 26 - "package.json"
 Cohesion: 0.07
@@ -298,33 +306,33 @@ Nodes (34): dependencies, lucide-react@^0.468.0, react@^19.0.0, react-dom@^19.0.
 Cohesion: 0.19
 Nodes (38): asset(), optimize(), portfolio(), request(), test_all_four_tiers_can_be_recommended_in_one_constrained_plan(), test_bond_and_equity_exposure_caps_and_positive_quantities(), test_debt_repayment_is_compared_to_investing(), test_declared_bond_yield_never_automatically_becomes_a_coupon() (+30 more)
 
-### Community 28 - "get_hourly_forecasts_from_db"
-Cohesion: 0.11
-Nodes (13): forecast_history_scope(), get_hourly_forecasts_from_db(), test_batches_validate_before_writing_and_rollback_on_failure(), test_failed_scope_cannot_leave_stale_source_cache(), test_incremental_forecasts_equal_full_original_history(), test_invalid_comparison_days_are_rejected_before_execution(), sweep(), test_all_cash_never_invests() (+5 more)
+### Community 28 - "treasury_adapter.py"
+Cohesion: 0.09
+Nodes (17): evaluate_liquidity_risk(), forecast_history_scope(), _ForecastObservation, get_hourly_forecasts_from_db(), get_information_cutoff(), get_published_observation(), hydrate_decision_portfolio(), price_overnight_reserve() (+9 more)
 
 ### Community 29 - "SharedRuntimeFactory"
-Cohesion: 0.12
-Nodes (19): DecisionFrame, ExecutionFrame, HourlyEngineFactory, HourlyRun, RunSpec, PersistedHourlyRun, SharedRuntimeFactory, receipts() (+11 more)
+Cohesion: 0.13
+Nodes (17): DecisionFrame, ExecutionFrame, make_shared_runtime_factory(), PersistedHourlyRun, SharedRuntimeFactory, receipts(), EngineContractError, observation_digest() (+9 more)
 
 ### Community 30 - "backend"
 Cohesion: 0.06
 Nodes (37): build, container_name, depends_on, environment, healthcheck, ports, restart, context (+29 more)
 
-### Community 31 - "README.md"
-Cohesion: 0.05
-Nodes (33): 1. Team Workstreams & Responsibilities, 2. Branching Strategy, 3. Engineering Philosophy & Guidelines, Feature Branch Lifecycle:, 1. Overview & Objective, 2.1. Expected Liquidity Requirement ($L_{req}$), 2.2. Forecast Uncertainty ($\sigma_{forecast}$), 2.3. Operational Safety Buffer ($B_{safety}$) (+25 more)
+### Community 31 - "decision-engine.md"
+Cohesion: 0.18
+Nodes (10): 1. Overview & Objective, 2.1. Expected Liquidity Requirement ($L_{req}$), 2.2. Forecast Uncertainty ($\sigma_{forecast}$), 2.3. Operational Safety Buffer ($B_{safety}$), 2.4. Recommended Liquid Reserve ($R_{req}$), 2. Mathematical & Quantitative Framework, 3. Liquidity Gap & Deployable Cash, 4. Decision Rule Logic (+2 more)
 
-### Community 32 - "treasury_intelligence/__init__.py"
-Cohesion: 0.11
-Nodes (16): test_surplus_does_not_add_vault_cash(), evaluate_allocation_candidates(), generate_risk_scenarios(), recommend_treasury_action(), result(), TreasuryDecisionPolicy, calculate_required_reserve(), candidate_deployable_surplus() (+8 more)
+### Community 32 - "runs.py"
+Cohesion: 0.28
+Nodes (11): advance(), create_run(), decisions(), forecast(), history(), policy(), report(), scenario() (+3 more)
 
 ### Community 33 - "CashFlowBucket"
-Cohesion: 0.11
-Nodes (26): [RJ-M1-03] Feature Engineering and Baseline Forecasts, make_history(), test_calendar_features_causal(), test_causality_and_input_validation(), test_correct_lag_alignment(), test_feature_matrix_generation(), test_forecast_horizons_1_2_4_96(), test_json_serialization_roundtrip() (+18 more)
+Cohesion: 0.10
+Nodes (28): [RJ-M1-03] Feature Engineering and Baseline Forecasts, make_history(), test_calendar_features_causal(), test_causality_and_input_validation(), test_correct_lag_alignment(), test_feature_matrix_generation(), test_forecast_horizons_1_2_4_96(), test_json_serialization_roundtrip() (+20 more)
 
 ### Community 34 - "Quantitative engine contract v1"
-Cohesion: 0.05
-Nodes (37): Additive recommendation interface, Baseline Behavior and Fallback Governance, Bonds and equity, Canonical boundary and integration, Causal Hourly Feature Engineering, Deterministic P0 search and limitations, Emergency overdraft and portfolio summary, Executable Demo (+29 more)
+Cohesion: 0.20
+Nodes (10): Executable Demo, Key Principles & Behavior, Pipeline Flow, Public signatures, Quantitative engine contract v1, RJ-M1-03 Causal feature engineering and baseline forecasting, RJ-M1-04 Treasury decisions, RJ-M1-05 Standalone treasury pipeline demo (+2 more)
 
 ### Community 35 - "test_monte_carlo_risk.py"
 Cohesion: 0.16
@@ -334,13 +342,13 @@ Nodes (26): make_forecast(), make_policy(), make_portfolio(), test_consistent_js
 Cohesion: 0.18
 Nodes (34): decide(), forecast(), policy(), terms(), test_action_precedence_deficit_before_window_minimum_or_investment(), test_aggregate_cover_requires_separate_multi_vault_plan(), test_capped_below_minimum(), test_delayed_withdrawal_cannot_meet_immediate_deficit() (+26 more)
 
-### Community 37 - "HourlyForecastResult"
-Cohesion: 0.15
-Nodes (5): Chronological Evaluation and Metrics Report, ML Forecasting Contracts and Public API, RJ-M1-09 Hourly ML forecasting and chronological evaluation, Unified Hourly Dispatch, HourlyForecastResult
+### Community 37 - "advance_simulation_run"
+Cohesion: 0.16
+Nodes (9): advance_simulation_run(), get_simulation_forecast(), get_simulation_history(), get_simulation_transactions(), update_simulation_policy(), ForecastPoint, ForecastResponse, HistoryResponse (+1 more)
 
 ### Community 38 - "app/backtesting/__init__.py"
-Cohesion: 0.18
-Nodes (9): ExecutionReceiptAdapter, make_order(), test_bundle_reconciles_positions_cash_debt_and_nav(), test_insufficient_funds_payout_and_overdraft_use(), test_partial_sale_receipt_preserves_fill_and_basis_reconciliation(), test_purchase_receipt_preserves_executed_details_and_reconciles(), test_receipt_adapter_is_idempotent(), test_rejected_trade_preserves_rejection_reason_without_mutation() (+1 more)
+Cohesion: 0.11
+Nodes (17): ExecutionReceiptAdapter, read_hour_receipt(), _rows(), RuntimeReceiptUnavailable, _state(), _valuation(), PositionValuation, Market execution receipt v1 (+9 more)
 
 ### Community 39 - "CashflowImport.jsx"
 Cohesion: 0.11
@@ -355,8 +363,8 @@ Cohesion: 0.06
 Nodes (32): 10. SIMULATION INITIALIZATION, 13. HISTORICAL DATA GENERATION, 14. REAL-TIME TRANSACTION AGGREGATOR, 1. YOUR ROLE AND MISSION, 25. FASTAPI CONTRACT, 27. API ERROR HANDLING, 32. DOCKER AND ENVIRONMENT MANAGEMENT, 33. PERFORMANCE REQUIREMENTS (+24 more)
 
 ### Community 42 - "fixture"
-Cohesion: 0.12
-Nodes (25): pg_url(), session(), make_shared_runtime_factory(), request_spec(), source(), fixture(), test_all_four_positions_and_overdraft_liability_are_separate(), test_cannot_claim_evaluation_without_reference_or_realized_estimates() (+17 more)
+Cohesion: 0.07
+Nodes (38): Settings, OrganizerDatasetSource, Organizer treasury CSV (authoritative hourly source), dataset(), test_environment_configuration(), test_provenance_reproducibility_and_no_source_writes(), test_relative_path_ignores_working_directory(), write_source() (+30 more)
 
 ### Community 43 - "canonical.test.jsx"
 Cohesion: 0.38
@@ -370,89 +378,93 @@ Nodes (13): bentoItems, cores, CapitalFlow(), tiers, InteractiveSandbox(), Landi
 Cohesion: 0.09
 Nodes (29): name, runs-on, steps, name, runs-on, steps, jobs, build-frontend (+21 more)
 
-### Community 46 - "runtime.py"
-Cohesion: 0.10
-Nodes (16): read_hour_receipt(), _rows(), RuntimeReceiptUnavailable, _state(), _valuation(), LiquidityBreach, OverdraftMovement, SourceLinked (+8 more)
+### Community 46 - "Reserve Juggler"
+Cohesion: 0.12
+Nodes (16): An example, Does it work?, For developers, More detail, Reserve Juggler, Run the full version, Tests, The full version (+8 more)
 
 ### Community 47 - "test_persistence.py"
-Cohesion: 0.16
-Nodes (15): apply_migrations(), DatasetRepository, store_upload(), StoredDatasetSource, clean_database(), pg_engine(), test_all_organizer_rows_round_trip_exactly(), test_dataset_store_detects_conflicting_existing_observation() (+7 more)
+Cohesion: 0.10
+Nodes (24): DatasetMetadata, OrganizerDataset, apply_migrations(), DatasetSource, configuration_identity(), DatasetRepository, RunRepository, store_upload() (+16 more)
 
 ### Community 48 - "instrument_economics.py"
-Cohesion: 0.06
-Nodes (70): Executed checks, Pre-RJ-M1-10 canonical contract check, Public interface differences, Safe outcome and unresolved work, Verified Git state, Member 2: four-tier contract boundary, Member 3: four-tier display fields, fixing() (+62 more)
+Cohesion: 0.08
+Nodes (64): Executed checks, fixing(), portfolio(), repo(), round_trip(), test_actual_repo_maturity_and_fifteen_hour_interest(), test_bond_observed_price_gain_and_loss(), test_bond_yield_quote_and_duration_not_added_to_mark() (+56 more)
 
 ### Community 49 - "30. BACKEND TESTING REQUIREMENTS"
 Cohesion: 0.08
 Nodes (26): 30. BACKEND TESTING REQUIREMENTS, Test 10 — Emergency borrowing, Test 11 — Payout failure, Test 12 — Normal scenario, Test 13 — High withdrawal scenario, Test 14 — Low deposit scenario, Test 15 — Settlement delay, Test 16 — Liquidity shock (+18 more)
 
 ### Community 50 - "field_validator"
-Cohesion: 0.15
-Nodes (3): hourly_series_168(), ForecastRiskMetadata, OrganizerHourlyObservation
+Cohesion: 0.11
+Nodes (4): hourly_series_168(), ForecastRiskMetadata, FourTierRecommendationRequest, OrganizerHourlyObservation
 
 ### Community 51 - "Cents"
-Cohesion: 0.18
-Nodes (10): Cents, exact(), ExactNumeric, market_args(), money(), position_args(), record_args(), same_run_fk() (+2 more)
+Cohesion: 0.12
+Nodes (16): Cents, exact(), ExactNumeric, market_args(), money(), position_args(), PositionLinked, record_args() (+8 more)
 
-### Community 52 - "early_redemption_penalty"
-Cohesion: 0.16
-Nodes (10): test_expected_net_benefit_can_be_negative(), test_five_million_one_day_interest(), test_interest_rounding_zero_and_decimal_context_independence(), test_invalid_rates_durations_and_flags(), test_penalties(), early_redemption_penalty(), expected_net_economic_benefit(), _rate() (+2 more)
+### Community 52 - "PolicyPatch"
+Cohesion: 0.21
+Nodes (4): PolicyPatch, TransactionRecord, VaultPosition, test_transaction_direction_and_vault_timing_validation()
 
 ### Community 53 - "45. FRONTEND TESTING REQUIREMENTS"
 Cohesion: 0.08
 Nodes (25): 45. FRONTEND TESTING REQUIREMENTS, Test 10 — Simulation initialization, Test 11 — Playback advancement, Test 12 — No duplicate advancement, Test 13 — Playback pause, Test 14 — API error, Test 15 — Scenario request, Test 16 — Before/after comparison (+17 more)
 
 ### Community 54 - "test_hourly_forecasting.py"
-Cohesion: 0.10
-Nodes (31): [RJ-M1-07] Official Hourly Forecast Foundation, test_15_hour_overnight_repo_horizon(), test_24_hour_daily_cycle_horizon(), test_baseline_reproducibility(), test_build_hourly_feature_matrix_shapes_and_values(), test_causal_rolling_features_and_volatility(), test_correct_hourly_lag_alignment_and_named_aliases(), test_extract_hourly_calendar_features() (+23 more)
+Cohesion: 0.06
+Nodes (37): Chronological Evaluation and Metrics Report, ML Forecasting Contracts and Public API, RJ-M1-09 Hourly ML forecasting and chronological evaluation, Unified Hourly Dispatch, [RJ-M1-07] Official Hourly Forecast Foundation, test_15_hour_overnight_repo_horizon(), test_24_hour_daily_cycle_horizon(), test_baseline_reproducibility() (+29 more)
 
 ### Community 55 - "decimal"
 Cohesion: 0.08
-Nodes (11): main(), main(), shared_factory(), clean_database(), dataset(), pg_engine(), pg_url(), session() (+3 more)
+Nodes (14): main(), main(), runtime_client(), test_batches_validate_before_writing_and_rollback_on_failure(), test_invalid_comparison_days_are_rejected_before_execution(), runtime_database(), runtime_session(), clean_database() (+6 more)
 
-### Community 56 - "treasury_intelligence/__init__.py"
-Cohesion: 0.18
-Nodes (9): [RJ-M1-12] Multi-Asset Monte Carlo Risk, evaluate_forecasting_models(), FourTierDemoSuiteResult, MarketRiskSummary, MultiAssetMonteCarloRiskResult, PercentileSummary, PortfolioDownsideRiskSummary, ShortfallDistributionSummary (+1 more)
+### Community 56 - "Pre-RJ-M1-10 canonical contract check"
+Cohesion: 0.20
+Nodes (6): Pre-RJ-M1-10 canonical contract check, Public interface differences, Safe outcome and unresolved work, Verified Git state, Member 2: four-tier contract boundary, Member 3: four-tier display fields
 
 ### Community 57 - "schemas.py"
-Cohesion: 0.06
-Nodes (35): get_db(), DecisionModel, ForecastModel, LiquiditySnapshotModel, SimulationRunModel, TransactionModel, get_health(), get_simulation_results() (+27 more)
+Cohesion: 0.07
+Nodes (33): get_db(), DecisionModel, ForecastModel, LiquiditySnapshotModel, SimulationRunModel, TransactionModel, get_health(), get_simulation_results() (+25 more)
 
 ### Community 58 - "test_persistence.py"
-Cohesion: 0.26
-Nodes (14): RunScopedRepository, bond(), ledger(), linked(), test_additional_financial_and_source_constraints(), test_bind_types_reject_precision_or_timezone_loss(), test_cross_run_position_and_ledger_references_are_rejected(), test_database_constraints() (+6 more)
+Cohesion: 0.18
+Nodes (19): RunScopedRepository, Applying and verifying migrations, Authoritative storage, Deliberate boundaries / remaining contracts, Four-tier persistence foundation (Milestone 2), Integrity and repository contract, Precision and time, bond() (+11 more)
 
 ### Community 59 - "reserve_juggler_v1.simulation_runs"
 Cohesion: 0.24
 Nodes (23): 003: four-tier persistence (storage only), reserve_juggler_v1.backtest_results, reserve_juggler_v1.bond_positions, reserve_juggler_v1.cash_accounts, reserve_juggler_v1.dataset_sources, reserve_juggler_v1.equity_positions, reserve_juggler_v1.forecasts, reserve_juggler_v1.investment_movements (+15 more)
 
-### Community 60 - "app/backtesting/__init__.py"
-Cohesion: 0.18
-Nodes (7): FinancingReceipt, HourlyExecutionBundle, PartialSaleReceipt, PayoutReceipt, PurchaseReceipt, RejectedTradeReceipt, 2. Backtesting execution receipt adapter (`backend/app/backtesting/receipts.py`)
+### Community 60 - "README.md"
+Cohesion: 0.25
+Nodes (4): 1. Team Workstreams & Responsibilities, 2. Branching Strategy, 3. Engineering Philosophy & Guidelines, Feature Branch Lifecycle:
 
 ### Community 61 - "optimizer.py"
-Cohesion: 0.15
-Nodes (17): CandidateAssessment, _ceil(), _fee(), _floor(), _Plan, _search(), assess(), buy() (+9 more)
+Cohesion: 0.16
+Nodes (18): AllocationOptimizerResult, CandidateAssessment, _ceil(), _fee(), _floor(), _Plan, _search(), assess() (+10 more)
 
 ### Community 62 - "Task Log"
 Cohesion: 0.10
 Nodes (19): API compatibility changes, Final local demo candidate: RJ-M1-16G-FINAL, Fresh measured comparison, Limits and sign-off, Natural optimizer-to-ledger trace, Running demo, Tests and browser evidence, Member 1 Progress Tracker — Reserve Juggler (+11 more)
 
+### Community 63 - "Core runtime release checkpoints"
+Cohesion: 0.25
+Nodes (7): Capped financing and payout receipt v1, Confirmed publication and delayed repo convention, Core runtime release checkpoints, Final local verification and Agent 2 handoff, Snapshot projection follow-up, Verification and remaining gates, test_public_backtest_retains_fields_and_honors_requested_subset()
+
 ### Community 64 - "HourlyCashFlowBucket"
 Cohesion: 0.18
-Nodes (7): Core Contracts and Configuration, test_hourly_cashflow_bucket_from_observation(), test_hourly_cashflow_bucket_model(), test_single_observation_history_rolling_mean(), test_ml_forecast_fallback_when_insufficient_history(), ForecastResolution, HourlyCashFlowBucket
+Nodes (10): Baseline Behavior and Fallback Governance, Causal Hourly Feature Engineering, Core Contracts and Configuration, Public Hourly Forecasting Signatures, Read-Only Organizer Dataset Loader, RJ-M1-07 Official hourly forecast foundation, test_hourly_cashflow_bucket_from_observation(), test_hourly_cashflow_bucket_model() (+2 more)
 
 ### Community 65 - "main"
 Cohesion: 0.38
 Nodes (5): encode(), main(), capture_step(), row_data(), save()
 
-### Community 66 - "RJ-M1-12 Multi-Asset Monte Carlo Risk Simulation"
-Cohesion: 0.67
-Nodes (3): Public Signatures and Contracts, RJ-M1-12 Multi-Asset Monte Carlo Risk Simulation, Statistical Methodology and Joint Innovations
+### Community 66 - "RJ-M1-10 Four-tier liquidity reserve and risk"
+Cohesion: 0.33
+Nodes (6): Canonical boundary and integration, Request and timing, Required cash reserve and uncertainty, Risk response, borrowing, and interpretation, RJ-M1-10 Four-tier liquidity reserve and risk, Stress liquidation and policy
 
-### Community 67 - "test_api_versioning.py"
-Cohesion: 0.09
-Nodes (16): configuration_identity(), RunRepository, Applying and verifying migrations, Authoritative storage, Deliberate boundaries / remaining contracts, Four-tier persistence foundation (Milestone 2), Integrity and repository contract, Precision and time (+8 more)
+### Community 67 - "Submission hotfix — reproducible demo"
+Cohesion: 0.33
+Nodes (5): Limitations to disclose, Publication admission, Recovered Member 1 demo, Start with real data and backend, Submission hotfix — reproducible demo
 
 ### Community 68 - "2. Canonical Frontend Data Models"
 Cohesion: 0.15
@@ -471,11 +483,11 @@ Cohesion: 0.17
 Nodes (12): 42. FINAL DELIVERABLES, A. Implementation summary, B. Database schema, C. Backend API documentation, D. Transaction simulator documentation, E. Ledger documentation, F. Backtesting documentation, G. Integration instructions for Member 1 (+4 more)
 
 ### Community 72 - "Reserve Juggler backend and engine integration contract"
-Cohesion: 0.18
-Nodes (8): Scenario, Authority and scope, Confirmed incompatibilities in the initial repository, Contract decisions requiring team review, Member 1 integration placeholder — NOT AN AGREED ENGINE CONTRACT, Reserve Juggler backend and engine integration contract, Shared financial and data conventions, Verification limits
+Cohesion: 0.15
+Nodes (13): ForecastSummary, RunCreated, Scenario, ScenarioApplied, SimulationSnapshot, Authority and scope, Confirmed incompatibilities in the initial repository, Contract decisions requiring team review (+5 more)
 
 ### Community 74 - "test_payout_execution.py"
-Cohesion: 0.26
+Cohesion: 0.24
 Nodes (9): _payouts(), _scripted_run(), test_charge_rate_is_a_policy_setting(), test_customers_are_paid_before_a_loan_is_repaid(), test_hours_recorded_before_retries_stay_readable_and_carry_nothing(), test_nothing_is_invested_before_waiting_customers_are_paid(), test_public_policy_can_configure_borrowing_capacity(), test_report_separates_paid_late_from_still_owed() (+1 more)
 
 ### Community 75 - "31. FINANCIAL INVARIANTS"
@@ -511,8 +523,8 @@ Cohesion: 0.20
 Nodes (10): 49. MEMBER 3 DEVELOPMENT TIMELINE, HOURS 0–1 — Repository Inspection and Contract Freeze, HOURS 10–13 — Strategy Arena, HOURS 13–16 — Real Backend Integration, HOURS 16–18 — Competitive Enhancements, HOURS 18–21 — Final Integration and Testing, HOURS 1–4 — Treasury Command Center, HOURS 21–24 — Presentation and Feature Freeze (+2 more)
 
 ### Community 83 - "BacktestRequest"
-Cohesion: 0.15
-Nodes (6): BacktestRequest, canonical_config(), check(), make_shared_runtime_factory(), backtest(), _sanitize_json_for_config()
+Cohesion: 0.21
+Nodes (3): BacktestRequest, canonical_config(), check()
 
 ### Community 84 - "GRAPHIFY — MANDATORY PROJECT KNOWLEDGE GRAPH"
 Cohesion: 0.22
@@ -539,7 +551,7 @@ Cohesion: 0.22
 Nodes (9): 41. LOADING, EMPTY AND ERROR STATES, API Error, Backend Disconnected, Initial Loading, No Backtest Results, No Forecast, No Simulation, No Transactions (+1 more)
 
 ### Community 91 - "CSV import and simulation workflow"
-Cohesion: 0.25
+Cohesion: 0.29
 Nodes (7): API and persistence, CSV import and simulation workflow, Fast execution implementation, File contract, Start or rebuild, Use the integrated local demo, Verification
 
 ### Community 92 - "11. TREASURY KPI CARDS"
@@ -555,8 +567,12 @@ Cohesion: 0.25
 Nodes (8): 54. FRONTEND DEFINITION OF DONE, Application setup, Integration, Liquidity Shock Lab, Quality, Simulation controls, Strategy Arena, Treasury Command Center
 
 ### Community 95 - "Reserve Juggler frontend"
-Cohesion: 0.25
+Cohesion: 0.29
 Nodes (7): Architecture and ownership, Environment, Repeatable demonstration, Reserve Juggler frontend, Run locally, Screens, Verification and limitations
+
+### Community 96 - "RJ-M1-06 Additive four-tier contracts"
+Cohesion: 0.40
+Nodes (5): Additive recommendation interface, Fixtures and integration notes, Positions, policy, and provenance, RJ-M1-06 Additive four-tier contracts, Source fidelity and units
 
 ### Community 97 - "12. TRANSACTION DISTRIBUTION MODEL"
 Cohesion: 0.29
@@ -610,9 +626,9 @@ Nodes (6): 22. STRATEGY BACKTESTING, Critical fairness rule, Recommended impleme
 Cohesion: 0.33
 Nodes (6): 26. API REQUEST AND RESPONSE EXAMPLES, A. Create Simulation, B. Advance Simulation, C. Apply Scenario, D. Treasury Snapshot, E. Backtest Result
 
-### Community 110 - "test_reports.py"
-Cohesion: 0.24
-Nodes (8): BacktestReport, sample_history(), test_comparison_projection_maps_frontend_names_without_hiding_accounting(), test_current_runtime_stays_blocked_and_never_starts_three_identical_strategies(), test_frontend_money_stays_safe_when_deserializing(), test_invalid_history_sampling_is_rejected(), test_report_service_retains_explicit_test_double_label(), test_sampled_history_is_actual_deterministic_and_includes_endpoints()
+### Community 110 - "BacktestReportService"
+Cohesion: 0.15
+Nodes (14): BacktestReportService, _sanitize(), project_comparison(), sample_history(), backtest(), _sanitize_json_for_config(), test_optional_retention_preserves_default_and_returns_real_child_ids(), compare() (+6 more)
 
 ### Community 111 - "API contract gaps and frontend target"
 Cohesion: 0.33
@@ -715,8 +731,20 @@ Cohesion: 0.50
 Nodes (3): 1. Workstream Area, 2. Changes Summary, 3. Verification Checklist
 
 ### Community 136 - "main.py"
-Cohesion: 0.12
-Nodes (4): http_error(), root(), unexpected_error(), validation_error()
+Cohesion: 0.07
+Nodes (9): http_error(), root(), unexpected_error(), validation_error(), test_backtest_routes_return_not_found_for_missing_run(), test_create_request_rejects_incompatible_units_or_values(), test_implemented_routes_return_not_found_for_missing_run(), test_internal_errors_use_safe_envelope() (+1 more)
+
+### Community 137 - "RJ-M1-08 Four-tier instrument economics"
+Cohesion: 0.40
+Nodes (5): Bonds and equity, Emergency overdraft and portfolio summary, Repo, RJ-M1-08 Four-tier instrument economics, Rounding, quantities, and day count
+
+### Community 139 - "RJ-M1-11 Deterministic constrained allocation optimizer"
+Cohesion: 0.40
+Nodes (5): Deterministic P0 search and limitations, Explicit reward assumptions, Objective and feasible candidates, Public interface and output, RJ-M1-11 Deterministic constrained allocation optimizer
+
+### Community 140 - "_create_test_run"
+Cohesion: 0.40
+Nodes (3): _create_test_run(), test_strategy_dispatch_policy_paths(), test_strategy_run_and_ledger_state_isolation()
 
 ### Community 141 - "19. RECENT TRANSACTIONS FEED"
 Cohesion: 0.67
@@ -732,23 +760,23 @@ Nodes (3): HackForge 2026 | 24-Hour Hackathon | Developer 3 of 3, MEMBER 3 — C
 
 ## Knowledge Gaps
 - **6 isolated node(s):** `Historical replay (planned, NOT implemented)`, `reserve_juggler_v1.backtest_results`, `reserve_juggler_v1.forecasts`, `reserve_juggler_v1.liquidity_snapshots`, `reserve_juggler_v1.scenario_events` (+1 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1197 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **13 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1194 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **17 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Quantitative engine contract v1` connect `Quantitative engine contract v1` to `test_financial_math.py`, `HourlyForecastResult`, `instrument_economics.py`, `RJ-M1-12 Multi-Asset Monte Carlo Risk Simulation`?**
-  _High betweenness centrality (0.019) - this node is a cross-community bridge._
+- **Why does `SimulationRun` connect `SimulationRun` to `v1_contracts.py`, `test_checkpoint_verification.py`, `execute_hourly_step`, `reports.py`, `treasury_adapter.py`, `organizer.py`, `treasury_adapter.py`, `SharedRuntimeFactory`, `runs.py`, `advance_simulation_run`, `app/backtesting/__init__.py`, `test_persistence.py`, `Cents`, `schemas.py`, `test_persistence.py`, `reserve_juggler_v1.simulation_runs`, `main`, `test_payout_execution.py`, `BacktestReportService`, `_create_test_run`, `test_failed_evaluation_without_hourly_savepoints_leaves_nothing_behind`?**
+  _High betweenness centrality (0.028) - this node is a cross-community bridge._
 - **Are the 7 inferred relationships involving `execute_hourly_step()` (e.g. with `BondPosition` and `EquityPosition`) actually correct?**
   _`execute_hourly_step()` has 7 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Historical replay (planned, NOT implemented)`, `reserve_juggler_v1.backtest_results`, `reserve_juggler_v1.forecasts` to the rest of the system?**
   _6 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `run_service.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.05811027224891329 - nodes in this community are weakly interconnected._
-- **Why does `HourlyObservation` connect `test_organizer_data.py` to `reports.py`, `organizer.py`, `SharedRuntimeFactory`, `runtime.py`, `test_persistence.py`?**
-  _High betweenness centrality (0.016) - this node is a cross-community bridge._
-- **Are the 56 inferred relationships involving `SimulationRun` (e.g. with `ExecutionReceiptAdapter` and `BacktestReportService`) actually correct?**
-  _`SimulationRun` has 56 INFERRED edges - model-reasoned connections that need verification._
 - **Should `mockEngine.js` be split into smaller, more focused modules?**
   _Cohesion score 0.0928462709284627 - nodes in this community are weakly interconnected._
+- **Why does `Quantitative engine contract v1` connect `Quantitative engine contract v1` to `monte_carlo_risk.py`, `test_financial_math.py`, `test_hourly_forecasting.py`, `Pre-RJ-M1-10 canonical contract check`, `HourlyCashFlowBucket`, `RJ-M1-10 Four-tier liquidity reserve and risk`, `RJ-M1-06 Additive four-tier contracts`, `RJ-M1-08 Four-tier instrument economics`, `RJ-M1-11 Deterministic constrained allocation optimizer`?**
+  _High betweenness centrality (0.022) - this node is a cross-community bridge._
+- **Are the 56 inferred relationships involving `SimulationRun` (e.g. with `ExecutionReceiptAdapter` and `BacktestReportService`) actually correct?**
+  _`SimulationRun` has 56 INFERRED edges - model-reasoned connections that need verification._
+- **Should `SimulationContext.jsx` be split into smaller, more focused modules?**
+  _Cohesion score 0.08888888888888889 - nodes in this community are weakly interconnected._
