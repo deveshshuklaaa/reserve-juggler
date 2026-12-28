@@ -187,7 +187,7 @@ export function createRealApi(baseUrl = '') {
   return {
     mode: 'real',
     createRunFromCashflows: async () => {
-      throw new ApiError('Live simulation requires the 16-column hourly organizer CSV.', {code: 'UNSUPPORTED_FORMAT'});
+      throw new ApiError('Live simulation requires the 16-column hourly treasury CSV.', {code: 'UNSUPPORTED_FORMAT'});
     },
     createRunFromOrganizer: async (dataset, options = {}) => {
       const imported = await get('/api/v1/datasets', {

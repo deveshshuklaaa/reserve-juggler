@@ -2,9 +2,9 @@ import { parseCsvRecords } from './cashflowCsv';
 
 export const ORGANIZER_HEADERS = Object.freeze([
   'timestamp',
-  'deposits_usd',
-  'withdrawals_usd',
-  'net_flow_usd',
+  'deposits_inr',
+  'withdrawals_inr',
+  'net_flow_inr',
   'repo_sweep_window_open',
   'repo_sweep_mature',
   'tier1_repo_rate_apy',
@@ -20,7 +20,7 @@ export const ORGANIZER_HEADERS = Object.freeze([
 ]);
 
 const BOOLEAN_HEADERS = new Set(['repo_sweep_window_open', 'repo_sweep_mature']);
-const NONNEGATIVE_HEADERS = new Set(['deposits_usd', 'withdrawals_usd', 'tier3_stock_volatility_pct', 'emergency_overdraft_penalty_apr_pct']);
+const NONNEGATIVE_HEADERS = new Set(['deposits_inr', 'withdrawals_inr', 'tier3_stock_volatility_pct', 'emergency_overdraft_penalty_apr_pct']);
 const POSITIVE_HEADERS = new Set(['tier2_bond_price_index', 'tier2_bond_mod_duration', 'tier3_stock_index_price']);
 const HAIRCUT_HEADERS = new Set(['tier1_early_redemption_haircut_pct', 'tier2_bond_liquidation_haircut_pct', 'tier3_stock_liquidation_haircut_pct']);
 
@@ -56,7 +56,7 @@ function validateDecimal(decimal, field, row) {
 
 function timestampCalendarValue(value, row) {
   const match = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):00:00$/.exec(value);
-  if (!match) fail(row, 'timestamp must use the organizer format YYYY-MM-DD HH:00:00, with no timezone suffix.');
+  if (!match) fail(row, 'timestamp must use the format YYYY-MM-DD HH:00:00, with no timezone suffix.');
   const [, yearText, monthText, dayText, hourText] = match;
   const [year, month, day, hour] = [yearText, monthText, dayText, hourText].map(Number);
   const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
@@ -73,18 +73,21 @@ function timestampCalendarValue(value, row) {
 }
 
 /**
- * Validate an immutable organizer data preview. Every cell remains its source
- * string; no dollars-to-cents conversion, resampling, or backend upload occurs.
+ * Validate an immutable treasury data preview. Every cell remains its source
+ * string; no rupees-to-paise conversion, resampling, or backend upload occurs.
  */
 export function parseOrganizerCsv(text) {
   const records = parseCsvRecords(text);
-  if (!records.length) throw new Error('The organizer CSV is empty. Add the official header and at least two hourly rows.');
+  if (!records.length) throw new Error('The treasury CSV is empty. Add the header and at least two hourly rows.');
   const headers = records[0].cells;
   if (new Set(headers).size !== headers.length) fail(records[0].line, 'CSV headers must not be duplicated.');
-  if (headers.length !== ORGANIZER_HEADERS.length || ORGANIZER_HEADERS.some((header) => !headers.includes(header))) {
-    fail(records[0].line, `Organizer CSV headers must contain exactly ${ORGANIZER_HEADERS.join(', ')}.`);
+  if (headers.some((header) => ['deposits_usd', 'withdrawals_usd', 'net_flow_usd'].includes(header))) {
+    throw new Error('This file is in US dollars. Convert the amounts to rupees and use the _inr column names.');
   }
-  if (records.length < 3) throw new Error('Add at least two continuous hourly organizer rows.');
+  if (headers.length !== ORGANIZER_HEADERS.length || ORGANIZER_HEADERS.some((header) => !headers.includes(header))) {
+    fail(records[0].line, `Treasury CSV headers must contain exactly ${ORGANIZER_HEADERS.join(', ')}.`);
+  }
+  if (records.length < 3) throw new Error('Add at least two continuous hourly rows.');
 
   const rows = [];
   const reconciliationWarnings = [];
@@ -105,12 +108,12 @@ export function parseOrganizerCsv(text) {
         validateDecimal(decimals[field], field, record.line);
       }
     }
-    const deposits = decimals.deposits_usd;
-    const withdrawals = decimals.withdrawals_usd;
-    const net = decimals.net_flow_usd;
+    const deposits = decimals.deposits_inr;
+    const withdrawals = decimals.withdrawals_inr;
+    const net = decimals.net_flow_inr;
     const scale = Math.max(deposits.scale, withdrawals.scale, net.scale);
     if (scaled(deposits, scale) - scaled(withdrawals, scale) !== scaled(net, scale)) {
-      reconciliationWarnings.push({ row: record.line, message: 'net_flow_usd differs from deposits_usd minus withdrawals_usd. The supplied values are preserved.' });
+      reconciliationWarnings.push({ row: record.line, message: 'net_flow_inr differs from deposits_inr minus withdrawals_inr. The supplied values are preserved.' });
     }
     rows.push(row);
     previousTime = time;

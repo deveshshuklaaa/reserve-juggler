@@ -1413,7 +1413,7 @@ merge is performed. This section supersedes the older blocker lists above.
   P&L. Fees remain liquidation_losses_cents, not negative interest or a second
   subtraction from realized market P&L. Receipt NAV identities enforce release
   of previously marked unrealized P&L without counting it twice.
-- Open market marks use HALF_UP USD-to-cent conversion and update the stored
+- Open market marks use HALF_UP rupee-to-paisa conversion and update the stored
   observation/price/value/unrealized-P&L fields.
 - The actual forecast is named hourly-seasonal-naive-v1. The policy allowance
   fallback is explicitly fallback-baseline-v1, not a claimed evaluated GB model

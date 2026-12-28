@@ -105,6 +105,17 @@ def repo_interest_cents(session, position, as_of, publication_delay_seconds=0):
         return int(interest.to_integral_value(rounding=ROUND_HALF_UP))
 
 
+def rupees(paise):
+    """Money for people: 2000000000 paise -> ₹2,00,00,000.00 (Indian grouping)."""
+    whole, fraction = divmod(abs(int(paise)), 100)
+    head, tail = str(whole)[:-3], str(whole)[-3:]
+    groups = []
+    while head:
+        groups.insert(0, head[-2:])
+        head = head[:-2]
+    return f"{'-' if paise < 0 else ''}₹{','.join([*groups, tail])}.{fraction:02d}"
+
+
 def open_overdrafts(session, run_id):
     """Loans still owing principal or interest, oldest first, with interest paid so far.
 

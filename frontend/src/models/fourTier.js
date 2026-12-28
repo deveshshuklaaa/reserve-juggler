@@ -3,7 +3,7 @@
  * Task F1A: Canonical frontend representation for Tier 0 (Cash), Tier 1 (Overnight Repo),
  * Tier 2 (Sovereign Bonds), Tier 3 (Growth Equities), and Emergency Overdraft.
  *
- * Money amounts are strictly integer USD cents.
+ * Money amounts are strictly integer paise.
  * Index prices, volatility, and yields preserve precision via decimal strings where applicable.
  */
 

@@ -61,7 +61,7 @@ class ForecastResolution(str, Enum):
 
 
 class HourlyCashFlowBucket(FourTierContract):
-    """Native hourly cash-flow bucket with decimal USD amounts and integer cents."""
+    """Native hourly cash-flow bucket with decimal rupee amounts and integer paise."""
     timestamp: LocalTimestamp
     deposits_usd: NonnegativeDecimal
     withdrawals_usd: NonnegativeDecimal
@@ -816,7 +816,7 @@ def load_organizer_dataset(
     Expected CSV structure:
     - 16 comma-separated columns matching OrganizerHourlyObservation field names.
     - Naive ISO timestamps 'YYYY-MM-DD HH:MM:SS' on the hour.
-    - deposits_usd, withdrawals_usd, net_flow_usd in decimal USD.
+    - deposits_usd, withdrawals_usd, net_flow_usd in decimal rupees (the names are historical).
     - Boolean strings 'True' / 'False' for repo window flags.
     - Market quotes, yields, indices, haircut percentages.
     

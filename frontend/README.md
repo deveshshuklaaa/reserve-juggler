@@ -44,7 +44,7 @@ The current backend has the old `/api` contract. Live integration is pending. Th
 
 ## Repeatable demonstration
 
-1. Click **Create simulation**. Initial checking is $20M and locked vault principal $6M, seed 2026.
+1. Click **Create simulation**. Initial checking is ₹2 crore and locked vault principal ₹60 lakh, seed 2026.
 2. Click **Step**. A recorded sweep creates another vault position. Expand **Why this decision?** and inspect pre/post balances.
 3. Play several steps, then pause. Change cash-flow windows and inspect the separate forecast region.
 4. Open **Liquidity Shock Lab**. Choose **Withdrawal spike**, keep 3× and eight steps, then click **Trigger scenario**.

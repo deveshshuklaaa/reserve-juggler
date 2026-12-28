@@ -28,7 +28,7 @@ from .policy import TreasuryDecisionPolicy, VaultTerms
 from .types import CashFlowBucket, ForecastPoint, ForecastResult, TreasuryContext, VaultPosition
 
 DEMO_AS_OF = datetime(2026, 10, 17, 12, 0, tzinfo=timezone.utc)
-ONE_MILLION_CENTS = 100_000_000  # $1,000,000.00
+ONE_MILLION_CENTS = 100_000_000  # ₹1,000,000.00
 
 
 def build_deterministic_history(n_buckets: int = 96, bucket_minutes: int = 15) -> tuple[CashFlowBucket, ...]:
@@ -46,12 +46,12 @@ def build_deterministic_history(n_buckets: int = 96, bucket_minutes: int = 15) -
         hour = b_start.hour
         if 9 <= hour <= 17:
             # Active corporate / clearing hours
-            inflow = 15_000_000 + ((i * 7) % 11) * 1_000_000   # ~$150k - $250k
-            outflow = 12_000_000 + ((i * 5) % 9) * 1_000_000   # ~$120k - $200k
+            inflow = 15_000_000 + ((i * 7) % 11) * 1_000_000   # ~₹150k - ₹250k
+            outflow = 12_000_000 + ((i * 5) % 9) * 1_000_000   # ~₹120k - ₹200k
         else:
             # Quiet overnight hours
-            inflow = 3_000_000 + (i % 5) * 500_000             # ~$30k - $50k
-            outflow = 2_500_000 + (i % 4) * 400_000            # ~$25k - $40k
+            inflow = 3_000_000 + (i % 5) * 500_000             # ~₹30k - ₹50k
+            outflow = 2_500_000 + (i % 4) * 400_000            # ~₹25k - ₹40k
 
         buckets.append(
             CashFlowBucket(
@@ -74,7 +74,7 @@ def create_demo_policy(vault_ids: tuple[str, ...] | None = None, **overrides) ->
             early_redemption_penalty_bps=0,
             early_redemption_fixed_fee_cents=0,
             sweep_eligible=True,
-            transaction_cost_cents=5_000,  # $50 transfer fee
+            transaction_cost_cents=5_000,  # ₹50 transfer fee
             opportunity_cost_cents=0,
         ),
         "institutional_tbills_30d": VaultTerms(
@@ -94,10 +94,10 @@ def create_demo_policy(vault_ids: tuple[str, ...] | None = None, **overrides) ->
         selected_terms = tuple(all_terms.values())
 
     defaults = dict(
-        base_buffer_cents=20_000_000,         # $200,000 base operational buffer
+        base_buffer_cents=20_000_000,         # ₹200,000 base operational buffer
         uncertainty_multiplier_bps=19_600,     # 1.96 multiplier (provisional policy)
         tolerance_bps=500,                    # 5% equilibrium tolerance band
-        min_transfer_cents=5_000_000,          # $50,000 minimum transfer
+        min_transfer_cents=5_000_000,          # ₹50,000 minimum transfer
         max_allocation_bps=8_000,             # 80% maximum sweep allocation
         sweep_window_open=True,
         holding_minutes=1440,                 # 24-hour holding horizon
@@ -111,8 +111,8 @@ def run_scenario_1_normal_operation(history: tuple[CashFlowBucket, ...]) -> Trea
     """Scenario 1: Normal balanced operation. Checking liquidity matches requirements."""
     context = TreasuryContext(
         as_of=DEMO_AS_OF,
-        currency="USD",
-        checking_balance_cents=52_000_000,  # $520,000 checking balance
+        currency="INR",
+        checking_balance_cents=52_000_000,  # ₹520,000 checking balance
         vaults=(
             VaultPosition(
                 vault_id="treasury_repo_liquid",
@@ -131,8 +131,8 @@ def run_scenario_2_valid_safe_sweep(history: tuple[CashFlowBucket, ...]) -> Trea
     """Scenario 2: Valid safe sweep. Substantial surplus above required reserve is swept to yield."""
     context = TreasuryContext(
         as_of=DEMO_AS_OF,
-        currency="USD",
-        checking_balance_cents=350_000_000,  # $3,500,000 checking balance (large surplus)
+        currency="INR",
+        checking_balance_cents=350_000_000,  # ₹3,500,000 checking balance (large surplus)
         vaults=(
             VaultPosition(
                 vault_id="treasury_repo_liquid",
@@ -151,12 +151,12 @@ def run_scenario_3_high_withdrawal_stress(history: tuple[CashFlowBucket, ...]) -
     """Scenario 3: High-withdrawal stress. Checking is below required reserve; liquid vault replenishes checking."""
     context = TreasuryContext(
         as_of=DEMO_AS_OF,
-        currency="USD",
-        checking_balance_cents=15_000_000,  # $150,000 low checking balance
+        currency="INR",
+        checking_balance_cents=15_000_000,  # ₹150,000 low checking balance
         vaults=(
             VaultPosition(
                 vault_id="treasury_repo_liquid",
-                balance_cents=300_000_000,  # $3,000,000 accessible liquid funds
+                balance_cents=300_000_000,  # ₹3,000,000 accessible liquid funds
                 withdrawable_cents=300_000_000,
                 annual_yield_bps=500,
                 withdrawal_delay_minutes=0,
@@ -169,14 +169,14 @@ def run_scenario_3_high_withdrawal_stress(history: tuple[CashFlowBucket, ...]) -
             start_at=DEMO_AS_OF,
             end_at=DEMO_AS_OF + timedelta(minutes=15),
             inflow_cents=5_000_000,
-            outflow_cents=60_000_000,  # $600k spike outflow
+            outflow_cents=60_000_000,  # ₹600k spike outflow
             uncertainty_cents=10_000_000,
         ),
         ForecastPoint(
             start_at=DEMO_AS_OF + timedelta(minutes=15),
             end_at=DEMO_AS_OF + timedelta(minutes=30),
             inflow_cents=10_000_000,
-            outflow_cents=40_000_000,  # $400k outflow
+            outflow_cents=40_000_000,  # ₹400k outflow
             uncertainty_cents=8_000_000,
         ),
     )
@@ -195,12 +195,12 @@ def run_scenario_4_locked_vault_insufficient_liquidity(history: tuple[CashFlowBu
     """Scenario 4: Locked vault with insufficient liquidity. Checking deficit cannot be covered by locked vault."""
     context = TreasuryContext(
         as_of=DEMO_AS_OF,
-        currency="USD",
-        checking_balance_cents=10_000_000,  # $100,000 checking balance
+        currency="INR",
+        checking_balance_cents=10_000_000,  # ₹100,000 checking balance
         vaults=(
             VaultPosition(
                 vault_id="institutional_tbills_30d",
-                balance_cents=500_000_000,  # $5M locked in 30-day T-bills
+                balance_cents=500_000_000,  # ₹5M locked in 30-day T-bills
                 withdrawable_cents=0,       # 0 accessible today
                 annual_yield_bps=540,
                 withdrawal_delay_minutes=1440,
@@ -212,7 +212,7 @@ def run_scenario_4_locked_vault_insufficient_liquidity(history: tuple[CashFlowBu
             start_at=DEMO_AS_OF,
             end_at=DEMO_AS_OF + timedelta(minutes=60),
             inflow_cents=5_000_000,
-            outflow_cents=80_000_000,  # $800k outflow
+            outflow_cents=80_000_000,  # ₹800k outflow
             uncertainty_cents=15_000_000,
         ),
     )
@@ -231,8 +231,8 @@ def run_scenario_5_successful_hold(history: tuple[CashFlowBucket, ...]) -> Treas
     """Scenario 5: Successful HOLD. Checking balance is within the optimal equilibrium corridor."""
     context = TreasuryContext(
         as_of=DEMO_AS_OF,
-        currency="USD",
-        checking_balance_cents=102_000_000,  # $1,020,000 checking balance
+        currency="INR",
+        checking_balance_cents=102_000_000,  # ₹1,020,000 checking balance
         vaults=(
             VaultPosition(
                 vault_id="treasury_repo_liquid",
@@ -243,14 +243,14 @@ def run_scenario_5_successful_hold(history: tuple[CashFlowBucket, ...]) -> Treas
             ),
         ),
     )
-    # Required reserve = 80M peak shortfall + 0 uncertainty + 20M buffer = 100M ($1,000,000)
-    # Checking = 102M ($1,020,000), surplus = 2M ($20,000) within 5% tolerance corridor ($50,000)
+    # Required reserve = 80M peak shortfall + 0 uncertainty + 20M buffer = 100M (₹1,000,000)
+    # Checking = 102M (₹1,020,000), surplus = 2M (₹20,000) within 5% tolerance corridor (₹50,000)
     balanced_points = (
         ForecastPoint(
             start_at=DEMO_AS_OF,
             end_at=DEMO_AS_OF + timedelta(minutes=60),
             inflow_cents=50_000_000,
-            outflow_cents=80_000_000,  # $800k outflow debited at start -> 80M peak shortfall
+            outflow_cents=80_000_000,  # ₹800k outflow debited at start -> 80M peak shortfall
             uncertainty_cents=0,
         ),
     )
@@ -278,9 +278,9 @@ def run_all_demo_scenarios() -> list[TreasuryPipelineResult]:
 
 
 def format_currency(cents: int) -> str:
-    """Format integer cents into a standard USD currency string."""
-    dollars = cents / 100.0
-    return f"${dollars:,.2f}"
+    """Format integer cents into a rupee string."""
+    rupees = cents / 100.0
+    return f"₹{rupees:,.2f}"
 
 
 def print_demo_report(results: list[TreasuryPipelineResult]) -> None:

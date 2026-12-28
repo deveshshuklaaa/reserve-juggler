@@ -38,7 +38,7 @@ Before-shock state is captured when scenario submission starts and retained only
 
 ## Financial display
 
-- Safe integer USD cents throughout the data layer; divide by 100 only at formatting.
+- Safe integer paise throughout the data layer; divide by 100 only at formatting.
 - Rates in basis points; risk percentile explicitly uses percent values 90/95/99.
 - UTC ISO timestamps; labels always identify UTC.
 - Zero is a valid value. Missing fields display an em dash.

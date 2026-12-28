@@ -4,9 +4,9 @@ import { ORGANIZER_HEADERS, parseOrganizerCsv } from '../src/utils/organizerCsv'
 function fixtureRow(overrides = {}) {
   return {
     timestamp: '2026-01-01 00:00:00',
-    deposits_usd: '123.4500',
-    withdrawals_usd: '23.45',
-    net_flow_usd: '100.00',
+    deposits_inr: '123.4500',
+    withdrawals_inr: '23.45',
+    net_flow_inr: '100.00',
     repo_sweep_window_open: 'True',
     repo_sweep_mature: 'False',
     tier1_repo_rate_apy: '-0.0500',
@@ -42,16 +42,20 @@ describe('official organizer CSV preview', () => {
     expect(parseOrganizerCsv(text).rows[0]).toEqual(fixtureRow());
   });
 
+  it('rejects a dollar file instead of showing its amounts as rupees', () => {
+    expect(() => parseOrganizerCsv(csv().replaceAll('_inr', '_usd'))).toThrow('US dollars');
+  });
+
   it('reconciles exact decimals beyond binary floating-point precision', () => {
     const result = parseOrganizerCsv(csv([
-      fixtureRow({ deposits_usd: '0.3', withdrawals_usd: '0.2', net_flow_usd: '0.1' }),
-      fixtureRow({ timestamp: '2026-01-01 01:00:00', deposits_usd: '9007199254740993.11', withdrawals_usd: '9007199254740993.10', net_flow_usd: '0.0100' }),
+      fixtureRow({ deposits_inr: '0.3', withdrawals_inr: '0.2', net_flow_inr: '0.1' }),
+      fixtureRow({ timestamp: '2026-01-01 01:00:00', deposits_inr: '9007199254740993.11', withdrawals_inr: '9007199254740993.10', net_flow_inr: '0.0100' }),
     ]));
     expect(result.reconciliation_warnings).toEqual([]);
   });
 
   it('warns for every net difference, including sub-cent differences, while preserving it', () => {
-    const rows = [fixtureRow({ net_flow_usd: '100.00000000000000000001' }), fixtureRow({ timestamp: '2026-01-01 01:00:00', net_flow_usd: '99.99' })];
+    const rows = [fixtureRow({ net_flow_inr: '100.00000000000000000001' }), fixtureRow({ timestamp: '2026-01-01 01:00:00', net_flow_inr: '99.99' })];
     const result = parseOrganizerCsv(csv(rows));
     expect(result.rows).toEqual(rows);
     expect(result.reconciliation_warnings.map((warning) => warning.row)).toEqual([2, 3]);
@@ -59,10 +63,10 @@ describe('official organizer CSV preview', () => {
   });
 
   it.each(['NaN', 'Infinity', '-Infinity', '1e2', '', ' 1', '1 000', '12,000'])('rejects invalid decimal %j', (value) => {
-    expect(() => parseOrganizerCsv(csv([fixtureRow({ deposits_usd: value }), fixtureRow({ timestamp: '2026-01-01 01:00:00' })]))).toThrow(/Row 2/);
+    expect(() => parseOrganizerCsv(csv([fixtureRow({ deposits_inr: value }), fixtureRow({ timestamp: '2026-01-01 01:00:00' })]))).toThrow(/Row 2/);
   });
 
-  it.each(['deposits_usd', 'withdrawals_usd', 'tier3_stock_volatility_pct', 'emergency_overdraft_penalty_apr_pct'])('rejects negative %s', (field) => {
+  it.each(['deposits_inr', 'withdrawals_inr', 'tier3_stock_volatility_pct', 'emergency_overdraft_penalty_apr_pct'])('rejects negative %s', (field) => {
     expect(() => parseOrganizerCsv(csv([fixtureRow({ [field]: '-0.001' }), fixtureRow({ timestamp: '2026-01-01 01:00:00' })]))).toThrow(/must be nonnegative/);
   });
 

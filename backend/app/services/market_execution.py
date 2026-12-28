@@ -49,7 +49,7 @@ def execute_market_order(session, run, cash, instruction, observation, step,
                          minimum_cash_cents=0, publication_delay_seconds=0):
     """Fill a canonical market order atomically in the caller's transaction.
 
-    One USD per index-point per unit matches the existing canonical adapter.
+    One rupee per index-point per unit matches the existing canonical adapter.
     Buys round debit up, sales round gross proceeds down; costs round up.
     Source liquidation haircuts also apply to recommendation-driven sales.
     """

@@ -14,7 +14,7 @@ Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="Reserve Juggler API",
-    description="Quantitative Treasury Decision Engine for HackForge 2026",
+    description="Treasury decision engine for idle cash. Amounts are Indian rupees in integer paise.",
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",

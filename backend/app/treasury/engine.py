@@ -67,8 +67,8 @@ class TreasuryDecisionEngine:
                 "forecast_uncertainty": uncertainty,
                 "safety_buffer": self.base_safety_buffer,
                 "reason": (
-                    f"CRITICAL: Total liquidity (${total_liquidity:,.2f}) falls short of "
-                    f"required reserve (${required_reserve:,.2f}) by ${shortfall:,.2f}. "
+                    f"CRITICAL: Total liquidity (₹{total_liquidity:,.2f}) falls short of "
+                    f"required reserve (₹{required_reserve:,.2f}) by ₹{shortfall:,.2f}. "
                     "Emergency liquidation and liquidity alert active."
                 )
             }
@@ -86,8 +86,8 @@ class TreasuryDecisionEngine:
                 "forecast_uncertainty": uncertainty,
                 "safety_buffer": self.base_safety_buffer,
                 "reason": (
-                    f"Checking balance (${checking_balance:,.2f}) is below required reserve "
-                    f"(${required_reserve:,.2f}). Withdrawing ${withdraw_amount:,.2f} from yield vault."
+                    f"Checking balance (₹{checking_balance:,.2f}) is below required reserve "
+                    f"(₹{required_reserve:,.2f}). Withdrawing ₹{withdraw_amount:,.2f} from yield vault."
                 )
             }
 
@@ -104,9 +104,9 @@ class TreasuryDecisionEngine:
                 "forecast_uncertainty": uncertainty,
                 "safety_buffer": self.base_safety_buffer,
                 "reason": (
-                    f"Checking balance (${checking_balance:,.2f}) exceeds reserve target "
-                    f"(${required_reserve:,.2f}) + tolerance corridor. "
-                    f"Sweeping ${sweep_amount:,.2f} idle cash to yield vault."
+                    f"Checking balance (₹{checking_balance:,.2f}) exceeds reserve target "
+                    f"(₹{required_reserve:,.2f}) + tolerance corridor. "
+                    f"Sweeping ₹{sweep_amount:,.2f} idle cash to yield vault."
                 )
             }
 
@@ -120,7 +120,7 @@ class TreasuryDecisionEngine:
             "forecast_uncertainty": uncertainty,
             "safety_buffer": self.base_safety_buffer,
             "reason": (
-                f"Checking balance (${checking_balance:,.2f}) operates within risk-neutral "
-                f"corridor of required reserve (${required_reserve:,.2f}). Maintaining current balance."
+                f"Checking balance (₹{checking_balance:,.2f}) operates within risk-neutral "
+                f"corridor of required reserve (₹{required_reserve:,.2f}). Maintaining current balance."
             )
         }

@@ -35,7 +35,7 @@ function validateCashflows(dataset) {
     integer(row.outflow_cents, 0, 100000000000, `CSV row ${index + 1} outflow`);
     totalInflow += row.inflow_cents; totalOutflow += row.outflow_cents;
     check(totalInflow <= 1000000000000 && totalOutflow <= 1000000000000,
-      'CSV cash flows exceed the mock replay limit of $10 billion per direction.');
+      'CSV cash flows exceed the mock replay limit of ₹1,000 crore per direction.');
     if (index > 0) {
       const gap = time - previousTime;
       if (index === 1) interval = gap;
@@ -287,7 +287,7 @@ export function advanceEngine(run, expectedStep = run.step, includeSnapshot = tr
 export function snapshot(run) {
   const totals = vaultTotals(run); const basis = forecastBasis(run); const reserve = reserveFor(run);
   return { run_id: run.id, step: run.step, timestamp: timestamp(run), status: run.step >= run.config.duration_steps ? 'COMPLETED' : 'PAUSED',
-    duration_steps: run.config.duration_steps, seed: run.config.seed, currency: 'USD', source: 'mock',
+    duration_steps: run.config.duration_steps, seed: run.config.seed, currency: 'INR', source: 'mock',
     ...(run.config.cashflow_input ? { input_source: inputSource(run) } : {}),
     checking_cents: run.checking, vault_locked_cents: totals.locked, vault_redeemable_cents: totals.redeemable,
     accrued_interest_cents: totals.accrued, required_reserve_cents: reserve,

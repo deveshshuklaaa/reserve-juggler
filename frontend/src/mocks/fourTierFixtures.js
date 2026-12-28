@@ -18,19 +18,19 @@ import {
  */
 export function getMockFourTierSnapshot(overrides = {}) {
   const tier0 = createTier0Cash({
-    checking_cents: 2000000000,          // $20,000,000.00
-    required_reserve_cents: 450000000,   // $4,500,000.00
-    operational_buffer_cents: 50000000,  // $500,000.00
+    checking_cents: 2000000000,          // ₹20,000,000.00
+    required_reserve_cents: 450000000,   // ₹4,500,000.00
+    operational_buffer_cents: 50000000,  // ₹500,000.00
     ...overrides.tier0,
   });
 
   const tier1 = createTier1Repo({
     id: 'REPO-2026-001',
-    principal_cents: 600000000,          // $6,000,000.00
+    principal_cents: 600000000,          // ₹6,000,000.00
     repo_apy_bps: 525,                   // 5.25%
     repo_apy_decimal: '5.2500',
-    accrued_interest_cents: 86301,       // $863.01 accrued
-    realized_interest_cents: 172602,     // $1,726.02 realized
+    accrued_interest_cents: 86301,       // ₹863.01 accrued
+    realized_interest_cents: 172602,     // ₹1,726.02 realized
     status: 'LOCKED',
     entry_window_open: false,            // 17:00 window closed at current time
     early_redemption_allowed: true,
@@ -43,17 +43,17 @@ export function getMockFourTierSnapshot(overrides = {}) {
 
   const tier2 = createTier2Bonds({
     id: 'BOND-T2-10Y',
-    notional_cents: 400000000,           // $4,000,000.00 par
+    notional_cents: 400000000,           // ₹4,000,000.00 par
     quantity: 40000,
     acquisition_price: '98.5000',
     current_price: '101.2500',
-    market_value_cents: 411167512,       // $4,111,675.12
+    market_value_cents: 411167512,       // ₹4,111,675.12
     ytm_bps: 445,
     ytm_decimal: '4.4500',
     modified_duration: 4.25,
     liquidation_haircut_bps: 200,        // 2.0%
-    realized_pnl_cents: 2500000,         // $25,000.00
-    unrealized_pnl_cents: 11167512,      // +$111,675.12
+    realized_pnl_cents: 2500000,         // ₹25,000.00
+    unrealized_pnl_cents: 11167512,      // +₹111,675.12
     ...overrides.tier2,
   });
 
@@ -62,13 +62,13 @@ export function getMockFourTierSnapshot(overrides = {}) {
     quantity: 5000,
     acquisition_price: '420.0000',
     current_price: '445.5000',
-    market_value_cents: 222750000,       // $2,227,500.00
-    cost_basis_cents: 210000000,         // $2,100,000.00
+    market_value_cents: 222750000,       // ₹2,227,500.00
+    cost_basis_cents: 210000000,         // ₹2,100,000.00
     volatility_bps: 1680,                // 16.80%
     volatility_decimal: '16.80',
     emergency_slippage_bps: 1500,        // 15.0%
     realized_pnl_cents: 0,
-    unrealized_pnl_cents: 12750000,      // +$127,500.00
+    unrealized_pnl_cents: 12750000,      // +₹127,500.00
     ...overrides.tier3,
   });
 

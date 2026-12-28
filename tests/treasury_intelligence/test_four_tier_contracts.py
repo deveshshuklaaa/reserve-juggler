@@ -246,7 +246,7 @@ def test_old_contracts_and_function_signatures_are_unchanged():
     assert list(inspect.signature(e.run_treasury_pipeline).parameters) == [
         "scenario_name", "history", "context", "policy", "horizon_minutes", "bucket_minutes", "model_version", "forecast"]
     with pytest.raises(ValidationError):
-        e.TreasuryContext(as_of="2026-01-01T00:00:00", currency="USD", checking_balance_cents=0)
+        e.TreasuryContext(as_of="2026-01-01T00:00:00", currency="INR", checking_balance_cents=0)
 
 
 def test_public_imports_and_contract_only_portfolio_interface():
