@@ -1,5 +1,5 @@
 import { cents } from '../utils/format';
-import { DEFAULT_POLICY, DEFAULT_RUN, SCENARIOS, STRATEGIES } from './constants';
+import { DEFAULT_POLICY, DEFAULT_RUN, OVERDRAFT_APR_BPS, SCENARIOS, STEPS_PER_YEAR, STRATEGIES } from './constants';
 import { createFourTierPortfolio, createTier0Cash, createTier1Repo, createTier2Bonds, createTier3Equities, createOverdraft } from '../models/fourTier';
 
 // An isolated frontend development ledger, never an authority in real API mode.
@@ -215,25 +215,23 @@ export function advanceEngine(run, expectedStep = run.step, includeSnapshot = tr
   }
   const inflow = deposit + settlement; const requestedOutflow = withdrawal + shock;
   run.checking += inflow;
-  // Attempt eligible redemption before emergency borrowing to fund payments.
-  let redeemed = 0; let penalty = 0;
-  const redeem = (needed) => {
-    for (const position of run.positions) {
-      if (needed <= 0) break;
-      if (!position.principal_cents || (position.maturity_step > run.step && !position.early_redemption_allowed)) continue;
-      const principal = position.principal_cents;
-      const fee = position.maturity_step > run.step ? bpsOf(principal, position.penalty_bps) : 0;
-      run.checking += principal - fee; redeemed += principal; penalty += fee;
-      needed -= principal - fee; position.principal_cents = 0; position.accrued_cents = 0; position.remainder = 0n;
-    }
-  };
-  if (run.checking < requestedOutflow) redeem(requestedOutflow - run.checking);
+  // Same funding order as the engine: cash, then the overdraft up to its limit,
+  // then breaking locked positions that allow it.
   if (run.checking < requestedOutflow) {
     const borrowed = Math.min(requestedOutflow - run.checking, Math.max(0, 1000000000 - run.borrowed));
     if (borrowed > 0) {
       run.borrowed += borrowed; run.checking += borrowed; run.emergency_events += 1;
-      run.alerts.push({ severity: 'WARNING', message: 'Emergency credit was used to fund customer payouts.' });
+      run.alerts.push({ severity: 'WARNING', message: 'The overdraft was used to fund customer payouts.' });
     }
+  }
+  let redeemed = 0; let penalty = 0;
+  for (const position of run.positions) {
+    if (run.checking >= requestedOutflow) break;
+    if (!position.principal_cents || !position.early_redemption_allowed) continue;
+    const principal = position.principal_cents;
+    const fee = bpsOf(principal, position.penalty_bps);
+    run.checking += principal - fee; redeemed += principal; penalty += fee;
+    position.principal_cents = 0; position.accrued_cents = 0; position.remainder = 0n;
   }
   const paid = Math.min(run.checking, requestedOutflow);
   run.checking -= paid;
@@ -243,22 +241,23 @@ export function advanceEngine(run, expectedStep = run.step, includeSnapshot = tr
     run.alerts.push({ severity: 'CRITICAL', message: 'A customer payout could not be fully funded.' });
   }
   run.inflow_total += inflow; run.outflow_total += paid;
-  const cost = run.borrowed > 0 ? Math.max(1, bpsOf(run.borrowed, 1)) : 0;
+  // Interest accrues at the overdraft rate, then spare cash repays the loan.
+  const cost = run.borrowed > 0 ? Math.max(1, Math.round(run.borrowed * OVERDRAFT_APR_BPS / 10000 / STEPS_PER_YEAR)) : 0;
   const paidCost = Math.min(cost, run.checking);
   run.checking -= paidCost; run.borrowing_costs += cost;
   // Unpaid borrowing costs remain liabilities, never silently disappear.
   run.borrowed += cost - paidCost;
+  const repaid = Math.min(run.borrowed, run.checking);
+  run.checking -= repaid; run.borrowed -= repaid;
   const pre = run.checking;
   run.history.push(historyPoint(run, inflow, paid, requestedOutflow));
   const required = reserveFor(run);
   const basis = forecastBasis(run);
   let action = 'HOLD'; let amount = 0; let executed = false;
   if (run.checking < required) {
-    redeem(required - run.checking);
-    if (run.checking < required) {
-      action = 'LIQUIDITY_WARNING'; run.reserve_breaches += 1;
-      run.alerts.push({ severity: 'WARNING', message: 'Checking is below the required reserve. Locked principal is not available liquidity.' });
-    } else { action = 'WITHDRAW'; }
+    // Being below target is a warning, never a reason to pay a break penalty.
+    action = 'LIQUIDITY_WARNING'; run.reserve_breaches += 1;
+    run.alerts.push({ severity: 'WARNING', message: 'Checking is below the required reserve. Locked principal is not available liquidity.' });
     amount = redeemed; executed = redeemed > 0;
   } else if (run.strategy !== 'ALL_CASH' && run.checking - required >= run.policy.min_sweep_cents && run.checking - required > 0) {
     action = 'SWEEP'; amount = run.checking - required;
@@ -267,7 +266,7 @@ export function advanceEngine(run, expectedStep = run.step, includeSnapshot = tr
   run.penalties += penalty;
   if (penalty > 0) run.alerts.push({ severity: 'WARNING', message: 'Early vault redemption incurred a penalty; accrued interest was forfeited.' });
   const explanation = action === 'SWEEP' ? ['Checking exceeded the mock reserve and minimum sweep threshold.', 'A new vault position was created using the active policy.']
-    : action === 'WITHDRAW' ? ['Eligible vault principal was redeemed to replenish checking.', penalty ? 'The position’s original early redemption penalty was applied.' : 'No early redemption penalty was required.']
+    : action === 'WITHDRAW' ? ['Vault principal was redeemed because payouts exceeded cash and the overdraft limit.', penalty ? 'The position’s original early redemption penalty was applied.' : 'No early redemption penalty was required.']
     : action === 'LIQUIDITY_WARNING' ? ['The reserve target cannot be fully covered by eligible liquidity.', 'Locked vault principal is excluded unless its original terms permit early redemption.']
     : ['Checking is within the configured reserve corridor.', 'No eligible transfer is required.'];
   run.decision = { id: `D-${run.step}`, timestamp: timestamp(run), action, amount_cents: amount,

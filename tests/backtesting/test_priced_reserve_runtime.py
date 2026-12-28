@@ -2,8 +2,11 @@
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import select
 
+from app.backtesting.runtime import SharedRuntimeFactory
+from app.backtesting.service import BacktestService
 from app.persistence.models import InvestmentMovement, OrganizerObservation, SimulationRun, TreasuryDecision
 from app.services.hourly_engine import execute_hourly_step
 from app.services.run_service import create_simulation_run
@@ -56,3 +59,28 @@ def test_juggler_falls_back_until_there_is_enough_history(runtime_session):
 def test_all_cash_never_invests(runtime_session):
     _, decision, invested = sweep(runtime_session, "ALL_CASH", steps=16)
     assert invested == 0 and decision.action != "SWEEP"
+
+
+def test_failed_evaluation_without_hourly_savepoints_leaves_nothing_behind(runtime_session, request_spec, monkeypatch):
+    """The comparison endpoint relies on its outer savepoint, not one per hour."""
+    import app.backtesting.runtime as runtime
+    from sqlalchemy import func, select
+    from app.persistence.models import LedgerEntry, SimulationRun
+
+    def counts():
+        return [runtime_session.scalar(select(func.count()).select_from(model)) for model in (SimulationRun, LedgerEntry)]
+
+    before, read, hours = counts(), runtime.read_hour_receipt, []
+
+    def fail_on_third_hour(*args):
+        hours.append(args)
+        if len(hours) == 3:
+            raise runtime.EngineContractError("injected")
+        return read(*args)
+
+    monkeypatch.setattr(runtime, "read_hour_receipt", fail_on_third_hour)
+    factory = SharedRuntimeFactory(session=runtime_session, hourly_savepoints=False)
+    with pytest.raises(runtime.EngineContractError, match="injected"):
+        with runtime_session.begin_nested():
+            BacktestService(factory).compare(request_spec.model_copy(update={"policy_json": "{}"}))
+    assert counts() == before

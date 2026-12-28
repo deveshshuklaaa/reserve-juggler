@@ -20,7 +20,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.services.accounting import market_cost_basis, paid_financing_costs, repo_interest_cents
+from app.services.accounting import market_cost_basis, open_overdrafts, repo_interest_cents
 from treasury_intelligence.instrument_economics import usd_to_ledger_cents, percentage_cost_cents
 
 from app.persistence.models import (
@@ -323,20 +323,11 @@ def hydrate_portfolio_state(
         )
 
     # 5. Overdraft Liabilities
-    db_overdrafts = list(
-        session.scalars(
-            select(DbOverdraftLiability).where(
-                DbOverdraftLiability.run_id == run.id,
-            ).order_by(DbOverdraftLiability.borrowed_at)
-        ).all()
-    )
+    db_overdrafts, paid_costs = open_overdrafts(session, run.id)
     m1_overdrafts: list[M1OverdraftLiability] = []
-    paid_costs = paid_financing_costs(session, run.id)
     for od in db_overdrafts:
         fin_cost = od.financing_cost_cents or 0
         paid_cost = paid_costs.get(od.id, 0)
-        if od.outstanding_principal_cents == 0 and fin_cost == paid_cost:
-            continue
         m1_overdrafts.append(
             M1OverdraftLiability(
                 id=od.id,
@@ -512,6 +503,8 @@ def get_hourly_forecasts_from_db(
     and evaluates forward forecasts without lookahead leakage.
     """
     history = _published_flow_history(session, dataset_id, as_of, publication_delay_seconds)
+    if model_version == WEEKDAY_MEAN_MODEL:
+        history = history[-HISTORY_HOURS:]  # the model never looks further back
     result = forecast_hourly_cashflows(
         history,
         as_of=as_of,
