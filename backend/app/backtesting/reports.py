@@ -7,9 +7,10 @@ from datetime import datetime, timezone
 import json
 from typing import Literal
 
-from pydantic import ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from app.persistence.models import DatasetSource, SimulationRun
+from app.services.treasury_adapter import build_four_tier_policy
 from app.v1_contracts import (
     BacktestResult as PublicBacktestResult, FinancialMetrics,
     PerformanceReport as PublicPerformanceReport, StrategyResult as PublicStrategyResult,
@@ -54,10 +55,20 @@ class ReportStrategyResult(PublicStrategyResult):
     model_evaluation: None = None
 
 
+class FundingShortfall(BaseModel):
+    """Opening cash plus the overdraft could not cover customers, whatever the strategy."""
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    opening_cash_cents: Cash
+    overdraft_limit_cents: Cash
+    peak_need_cents: Cash
+    extra_cash_needed_cents: Cash
+
+
 class BacktestReport(PublicBacktestResult):
     dataset_id: str | None = None
     dataset_sha256: str | None = None
     child_run_ids: dict[str, str] = {}
+    funding_shortfall: FundingShortfall | None = None
     model_config = ConfigDict(frozen=True, extra="forbid")
     results: tuple[ReportStrategyResult, ...]
     execution_kind: Literal["SHARED","TEST_DOUBLE"]
@@ -110,6 +121,21 @@ def frontend_metrics(summary: AccountingMetrics) -> FrontendFinancialMetrics:
     )
 
 
+def funding_shortfall(comparison: ComparisonResult) -> FundingShortfall | None:
+    """None unless no strategy could have paid everyone with the money available."""
+    limits = build_four_tier_policy(json.loads(comparison.policy_json))
+    overdraft = limits.max_overdraft_cents if limits.allow_overdraft else 0
+    need = max(item.peak_funding_need_cents for item in comparison.results)
+    missing = need - comparison.initial_capital_cents - overdraft
+    # Interest earned can close a tiny gap, so never warn when any strategy did pay everyone.
+    if missing <= 0 or not all(item.failed_payouts for item in comparison.results):
+        return None
+    # More cash means less borrowing, so the overdraft interest seen here is an upper bound.
+    interest = min(item.borrowing_costs_cents for item in comparison.results)
+    return FundingShortfall(opening_cash_cents=comparison.initial_capital_cents, overdraft_limit_cents=overdraft,
+                            peak_need_cents=need, extra_cash_needed_cents=missing + interest)
+
+
 def project_comparison(comparison: ComparisonResult, *, started_at, ended_at, history_limit=100) -> BacktestReport:
     """Project an already validated evaluation, retaining safe money and test-double labels."""
     comparison = ComparisonResult.model_validate(comparison)
@@ -126,7 +152,7 @@ def project_comparison(comparison: ComparisonResult, *, started_at, ended_at, hi
         run_id=comparison.comparison_id, scenario=comparison.scenario.name, seed=comparison.seed,
         started_at=started_at, ended_at=ended_at, results=results,
         execution_kind=comparison.execution_kind, engine_integration_sha=comparison.engine_integration_sha,
-        conditions_sha256=comparison.conditions_sha256,
+        conditions_sha256=comparison.conditions_sha256, funding_shortfall=funding_shortfall(comparison),
         scenario_settings_json=comparison.scenario.model_dump_json())
 
 

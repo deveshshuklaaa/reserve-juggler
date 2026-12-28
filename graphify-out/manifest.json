@@ -270,9 +270,9 @@
     "semantic_hash": ""
   },
   "contracts/openapi.yaml": {
-    "mtime": 1798468187.857239,
-    "seen": 1798468738.0808775,
-    "ast_hash": "629e0dc06d8d5082f25a44913ec402cc",
+    "mtime": 1798475801.0883064,
+    "seen": 1798475992.6311104,
+    "ast_hash": "15b1d36224783706f58408974afde505",
     "semantic_hash": ""
   },
   "docker-compose.yml": {
@@ -630,9 +630,9 @@
     "semantic_hash": ""
   },
   "backend/app/backtesting/contracts.py": {
-    "mtime": 1798468186.5647738,
-    "seen": 1798468738.0803406,
-    "ast_hash": "7c95538e105903aa7889ae95f46c04e6",
+    "mtime": 1798475725.421811,
+    "seen": 1798475992.630305,
+    "ast_hash": "b6d4d9a23d1bd050c7e3ea151f86048d",
     "semantic_hash": ""
   },
   "backend/app/backtesting/protocol.py": {
@@ -642,9 +642,9 @@
     "semantic_hash": ""
   },
   "backend/app/backtesting/reports.py": {
-    "mtime": 1798467972.4039323,
-    "seen": 1798468738.0803661,
-    "ast_hash": "443252459d48a056ab03ff2fba657b93",
+    "mtime": 1798475736.2405665,
+    "seen": 1798475992.6303513,
+    "ast_hash": "1b0f6b5171c3cdc3a58aade1979e4a6d",
     "semantic_hash": ""
   },
   "backend/app/backtesting/runtime.py": {
@@ -654,9 +654,9 @@
     "semantic_hash": ""
   },
   "backend/app/backtesting/service.py": {
-    "mtime": 1798467972.4037485,
-    "seen": 1798468738.0803695,
-    "ast_hash": "51a17c32f553811f4249a5ba57cba42e",
+    "mtime": 1798475725.4220238,
+    "seen": 1798475992.6303744,
+    "ast_hash": "2cc2c677e1628e984a3b1585a9e36c9f",
     "semantic_hash": ""
   },
   "tests/backtesting/__init__.py": {
@@ -738,15 +738,15 @@
     "semantic_hash": ""
   },
   "tests/backtesting/test_runtime_acceptance.py": {
-    "mtime": 1798462397.4912536,
-    "seen": 1798467064.988125,
-    "ast_hash": "9c1d75e72d49d81e2d3d5beed6db24f6",
+    "mtime": 1798475736.2409804,
+    "seen": 1798475992.6334827,
+    "ast_hash": "e288d31eff48f6c93ed6fcdaa6d49673",
     "semantic_hash": ""
   },
   "docs/BACKTEST_SERVICE_CONTRACT.md": {
-    "mtime": 1798468186.568343,
-    "seen": 1798468738.0843081,
-    "ast_hash": "187a3be34fc68c4a21c2a2d41bb6ee48",
+    "mtime": 1798475725.4247382,
+    "seen": 1798475992.6401076,
+    "ast_hash": "e235cd23b58019c2d8a4431ea8461450",
     "semantic_hash": ""
   },
   "docs/member1/CANONICAL_ALIGNMENT_CHECK.md": {
@@ -858,9 +858,9 @@
     "semantic_hash": ""
   },
   "frontend/src/api/treasuryApi.js": {
-    "mtime": 1798468186.5660472,
-    "seen": 1798468738.0814874,
-    "ast_hash": "9213ad029039954681dfd889a6efb0c5",
+    "mtime": 1798475725.4232793,
+    "seen": 1798475992.6317642,
+    "ast_hash": "adcef6cbe624a702557acb765f65f4ec",
     "semantic_hash": ""
   },
   "frontend/src/api/validation.js": {
@@ -954,9 +954,9 @@
     "semantic_hash": ""
   },
   "frontend/src/mocks/constants.js": {
-    "mtime": 1798468186.565157,
-    "seen": 1798468738.082131,
-    "ast_hash": "6db64fc379fea480ebdcbdfb5414fb95",
+    "mtime": 1798475725.4226947,
+    "seen": 1798475992.6324546,
+    "ast_hash": "d75bb32fed1e06668fa09920d4ca82bc",
     "semantic_hash": ""
   },
   "frontend/src/mocks/fourTierFixtures.js": {
@@ -966,9 +966,9 @@
     "semantic_hash": ""
   },
   "frontend/src/mocks/mockEngine.js": {
-    "mtime": 1798468186.565731,
-    "seen": 1798468738.0821729,
-    "ast_hash": "57f9f167d5a2ab31119b2699b6a27e99",
+    "mtime": 1798475725.4231057,
+    "seen": 1798475992.632496,
+    "ast_hash": "169e6fefb43271cb567dabe41cda0ceb",
     "semantic_hash": ""
   },
   "frontend/src/models/fourTier.js": {
@@ -984,9 +984,9 @@
     "semantic_hash": ""
   },
   "frontend/src/pages/StrategyArena.jsx": {
-    "mtime": 1798468186.5668,
-    "seen": 1798468738.0822332,
-    "ast_hash": "e8bef86cbf0f38c75a2cd3b74bf5afc3",
+    "mtime": 1798475725.4235454,
+    "seen": 1798475992.632596,
+    "ast_hash": "7a9f83f51efeed9f39418e050d4c2a49",
     "semantic_hash": ""
   },
   "frontend/src/pages/TreasuryDashboard.jsx": {
@@ -1026,15 +1026,15 @@
     "semantic_hash": ""
   },
   "frontend/tests/mockEngine.test.js": {
-    "mtime": 1798468186.567029,
-    "seen": 1798468738.0825746,
-    "ast_hash": "e0613483af7eff2f0dd9db710516929e",
+    "mtime": 1798475801.321812,
+    "seen": 1798475992.632899,
+    "ast_hash": "f9c3eba8b8b00dca1f212dcb5901f7a5",
     "semantic_hash": ""
   },
   "frontend/tests/screens.test.jsx": {
-    "mtime": 1798466753.9605308,
-    "seen": 1798467064.9880648,
-    "ast_hash": "6b23d8d8ebe8777e27e16155ca5f1fba",
+    "mtime": 1798475801.322706,
+    "seen": 1798475992.6329195,
+    "ast_hash": "1c590f7ba04e240d7de8b897bffb86be",
     "semantic_hash": ""
   },
   "frontend/tests/setup.js": {

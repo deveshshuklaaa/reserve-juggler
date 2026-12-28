@@ -215,6 +215,9 @@ class AccountingTotals(Contract):
     unpaid_payouts_cents: Cash  # went unpaid when due, whether or not paid later
     unpaid_outstanding_cents: Cash  # still unpaid at the end
     unpaid_charge_cents: Cash
+    # Most that customers had asked for, net of deposits, at any hour's close. It depends
+    # only on customer flows, so it is the same for every strategy.
+    peak_funding_need_cents: Cash
     sweeps: Count
     net_benefit_cents: Money
     # Honest supplementary accounting: no debt draw or market gain disguised as interest.

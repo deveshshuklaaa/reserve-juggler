@@ -1,5 +1,5 @@
 import { cents } from '../utils/format';
-import { DEFAULT_POLICY, DEFAULT_RUN, OVERDRAFT_APR_BPS, SCENARIOS, STEPS_PER_DAY, STEPS_PER_YEAR, STRATEGIES, UNPAID_CHARGE_BPS_PER_DAY } from './constants';
+import { DEFAULT_POLICY, DEFAULT_RUN, OVERDRAFT_APR_BPS, OVERDRAFT_LIMIT, SCENARIOS, STEPS_PER_DAY, STEPS_PER_YEAR, STRATEGIES, UNPAID_CHARGE_BPS_PER_DAY } from './constants';
 import { createFourTierPortfolio, createTier0Cash, createTier1Repo, createTier2Bonds, createTier3Equities, createOverdraft } from '../models/fourTier';
 
 // An isolated frontend development ledger, never an authority in real API mode.
@@ -88,7 +88,7 @@ export function createEngine(input = {}, id = 'mock-run-1', strategy = 'RESERVE_
   const run = { id, config, strategy, policy, step: 0, checking: config.initial_checking_cents,
     positions: [], transactions: [], decisions: [], history: [], events: [], delayed: [],
     borrowed: 0, yield: 0, penalties: 0, borrowing_costs: 0, failed_payouts: 0,
-    failed_amount: 0, owed: 0, unpaid_charges: 0, reserve_breaches: 0, sweeps: 0, emergency_events: 0, alerts: [],
+    failed_amount: 0, owed: 0, unpaid_charges: 0, need: 0, peak_need: 0, reserve_breaches: 0, sweeps: 0, emergency_events: 0, alerts: [],
     inflow_total: 0, outflow_total: 0, decision: null };
   if (config.cashflow_input) run.cashflows_by_step = new Map(config.cashflow_input.rows.map((row) => [
     (Date.parse(row.timestamp) - Date.parse(config.start_time)) / STEP_MS, row,
@@ -216,12 +216,13 @@ export function advanceEngine(run, expectedStep = run.step, includeSnapshot = tr
   }
   const inflow = deposit + settlement; const requestedOutflow = withdrawal + shock;
   run.checking += inflow;
+  run.need += requestedOutflow - inflow; run.peak_need = Math.max(run.peak_need, run.need);
   // Customers left waiting are paid with this step's payouts, before anything else.
   const due = requestedOutflow + run.owed;
   // Same funding order as the engine: cash, then the overdraft up to its limit,
   // then breaking locked positions that allow it.
   if (run.checking < due) {
-    const borrowed = Math.min(due - run.checking, Math.max(0, 1000000000 - run.borrowed));
+    const borrowed = Math.min(due - run.checking, Math.max(0, OVERDRAFT_LIMIT - run.borrowed));
     if (borrowed > 0) {
       run.borrowed += borrowed; run.checking += borrowed; run.emergency_events += 1;
       run.alerts.push({ severity: 'WARNING', message: 'The overdraft was used to fund customer payouts.' });
@@ -367,6 +368,16 @@ export function report(run) {
     inflow_cents: run.inflow_total, paid_outflow_cents: run.outflow_total };
 }
 
+// Null unless opening money plus the overdraft could not cover customers, whatever
+// the strategy. Mirrors the backend's funding_shortfall.
+function fundingShortfall(runs) {
+  const opening = runs[0].config.initial_checking_cents + runs[0].config.initial_vault_cents;
+  const missing = runs[0].peak_need - opening - OVERDRAFT_LIMIT;
+  if (missing <= 0 || !runs.every((run) => run.failed_payouts > 0)) return null;
+  return { opening_cash_cents: opening, overdraft_limit_cents: OVERDRAFT_LIMIT, peak_need_cents: runs[0].peak_need,
+    extra_cash_needed_cents: missing + Math.min(...runs.map((run) => run.borrowing_costs)) };
+}
+
 export function backtest(input = {}, policy = DEFAULT_POLICY) {
   const cashflows = Object.hasOwn(input, 'cashflow_input') ? validateCashflows(input.cashflow_input) : null;
   if (!cashflows) {
@@ -377,6 +388,7 @@ export function backtest(input = {}, policy = DEFAULT_POLICY) {
   const scenario = cashflows ? 'NORMAL' : input.scenario;
   const selected = input.strategies ?? STRATEGIES.map((item) => item.id);
   check(selected.length > 0 && selected.every((s) => STRATEGIES.some((item) => item.id === s)), 'Select supported strategies.');
+  const runs = [];
   const results = selected.map((strategy) => {
     const config = { seed: input.seed, duration_steps: input.days * 96, policy };
     if (cashflows) {
@@ -386,6 +398,7 @@ export function backtest(input = {}, policy = DEFAULT_POLICY) {
     const run = createEngine(config, `backtest-${strategy}`, strategy);
     if (scenario !== 'NORMAL') scheduleScenario(run, { scenario, effective_step: 32, parameters: input.parameters });
     while (run.step < run.config.duration_steps) advanceEngine(run, run.step, false);
+    runs.push(run);
     return { ...report(run), history: run.history.filter((_, index) => index % 16 === 0 || index === run.step) };
   });
   return { status: 'COMPLETED', source: 'mock', scenario, seed: input.seed,
@@ -393,5 +406,5 @@ export function backtest(input = {}, policy = DEFAULT_POLICY) {
     duration_steps: cashflows ? cashflows.duration_steps : input.days * 96,
     label: cashflows ? 'Imported cash-flow replay' : `${input.days}-day treasury outcomes`,
     ...(cashflows ? { input_source: inputSource({ config: { cashflow_input: cashflows } }) } : {}),
-    model_evaluation: null, results };
+    model_evaluation: null, funding_shortfall: fundingShortfall(runs), results };
 }
