@@ -1,6 +1,7 @@
 """Member 2 public data contracts with additive four-tier portfolio extensions."""
 
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from enum import Enum
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -133,10 +134,46 @@ class AdvanceRequest(ContractModel):
     steps: int = Field(default=1, strict=True, ge=1, le=168)
 
 
+# Whole-number scenario settings and the range each one may take.
+SCENARIO_PARAMETER_RANGES = {
+    "duration_steps": (1, 8760),
+    "multiplier_bps": (10000, 50000),
+    "reduction_bps": (0, 10000),
+    "delay_steps": (1, 96),
+    "fraction_bps": (0, 10000),
+    "shock_cents": (1, 9007199254740991),
+    "amount_cents": (1, 9007199254740991),
+    "effective_step": (1, 9007199254740991),
+}
+
+
 class ScenarioRequest(ContractModel):
     scenario: Scenario
     parameters: dict[str, Any] = Field(default_factory=dict)
     effective_step: Step | None = None
+
+    @field_validator("parameters")
+    @classmethod
+    def parameters_in_range(cls, parameters):
+        for name, (low, high) in SCENARIO_PARAMETER_RANGES.items():
+            value = parameters.get(name, low)
+            if type(value) is not int or not low <= value <= high:
+                raise ValueError(f"{name} must be a whole number from {low} to {high}")
+        try:
+            multiplier = Decimal(str(parameters.get("multiplier", 1)))
+        except InvalidOperation:
+            multiplier = Decimal("NaN")
+        if not multiplier.is_finite() or not 0 <= multiplier <= 100:
+            raise ValueError("multiplier must be a number from 0 to 100")
+        return parameters
+
+
+class ScenarioEvent(ContractModel):
+    id: str
+    scenario: Scenario
+    effective_step: Step
+    status: Literal["SCHEDULED", "ACTIVE", "COMPLETED", "SUPERSEDED"]
+    parameters: dict[str, Any]
 
 
 class ScenarioApplied(ContractModel):
@@ -382,6 +419,7 @@ class SimulationSnapshot(ContractModel):
     policy: TreasuryPolicy | None = None
     deployable_surplus_cents: Cents = 0
     four_tier: FourTierPortfolioSnapshot | None = None
+    scenarios: list[ScenarioEvent] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------

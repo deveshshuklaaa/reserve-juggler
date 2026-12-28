@@ -35,6 +35,7 @@ from app.persistence.repositories import configuration_identity
 from app.services.accounting import aggregate_acquisition_price, financial_performance, market_cost_basis, unpaid_withdrawals
 from treasury_intelligence.instrument_economics import percentage_cost_cents
 from app.services.hourly_engine import StepConflictError, execute_hourly_step
+from app.services.scenarios import scenario_history
 from app.services.treasury_adapter import (
     RUNTIME_FORECAST_MODEL,
     forecast_history_scope,
@@ -420,6 +421,7 @@ def get_simulation_snapshot(session: Session, run_id: UUID) -> SimulationSnapsho
         policy=TreasuryPolicy(**{k: v for k, v in policy_dict.items() if k in TreasuryPolicy.model_fields}),
         deployable_surplus_cents=deployable_surplus,
         four_tier=four_tier_snapshot,
+        scenarios=scenario_history(run),
     )
 
 
@@ -449,13 +451,15 @@ def apply_simulation_scenario(
     request: ScenarioRequest,
 ) -> ScenarioApplied:
     """Schedules or applies a simulation scenario."""
-    run = session.scalar(select(DbSimulationRun).where(DbSimulationRun.id == run_id))
+    run = session.scalar(select(DbSimulationRun).where(DbSimulationRun.id == run_id).with_for_update())
     if run is None:
         raise KeyError(f"Simulation run {run_id} not found")
 
     effective_step = request.effective_step
     if effective_step is None:
         effective_step = request.parameters.get("effective_step", run.current_step + 1)
+    if not run.current_step < effective_step <= run.duration_steps:
+        raise ValueError(f"A scenario must start after step {run.current_step} and no later than step {run.duration_steps}.")
 
     policy_json = dict(run.policy_json or {})
     scenarios_list = list(policy_json.get("scenarios", []))

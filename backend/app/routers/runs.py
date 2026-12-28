@@ -112,13 +112,16 @@ def scenario(id: UUID, request: ScenarioRequest, db: Session = Depends(get_db)):
         applied = apply_simulation_scenario(db, id, request)
         db.commit()
         return applied
-    except (KeyError, ValueError):
+    except KeyError:
         db.rollback()
         raise HTTPException(status_code=404, detail={
             "error_code": "NOT_FOUND",
             "message": f"Simulation run {id} not found.",
             "details": {},
         })
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(422, detail={"error_code": "INVALID_SCENARIO", "message": str(exc), "details": {}}) from exc
     except Exception:
         db.rollback()
         raise

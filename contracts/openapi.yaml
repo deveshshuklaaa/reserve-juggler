@@ -1840,6 +1840,38 @@ components:
       - effective_step
       - parameters
       title: ScenarioApplied
+    ScenarioEvent:
+      properties:
+        id:
+          type: string
+          title: Id
+        scenario:
+          $ref: '#/components/schemas/Scenario'
+        effective_step:
+          type: integer
+          minimum: 0.0
+          title: Effective Step
+        status:
+          type: string
+          enum:
+          - SCHEDULED
+          - ACTIVE
+          - COMPLETED
+          - SUPERSEDED
+          title: Status
+        parameters:
+          additionalProperties: true
+          type: object
+          title: Parameters
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - scenario
+      - effective_step
+      - status
+      - parameters
+      title: ScenarioEvent
     ScenarioRequest:
       properties:
         scenario:
@@ -1933,6 +1965,11 @@ components:
           anyOf:
           - $ref: '#/components/schemas/FourTierPortfolioSnapshot'
           - type: 'null'
+        scenarios:
+          items:
+            $ref: '#/components/schemas/ScenarioEvent'
+          type: array
+          title: Scenarios
       additionalProperties: false
       type: object
       required:
