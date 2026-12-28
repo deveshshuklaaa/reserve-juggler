@@ -36,6 +36,7 @@ from app.services.accounting import aggregate_acquisition_price, financial_perfo
 from treasury_intelligence.instrument_economics import percentage_cost_cents
 from app.services.hourly_engine import StepConflictError, execute_hourly_step
 from app.services.treasury_adapter import (
+    RUNTIME_FORECAST_MODEL,
     forecast_history_scope,
     build_four_tier_policy,
     get_hourly_forecasts_from_db,
@@ -390,7 +391,7 @@ def get_simulation_snapshot(session: Session, run_id: UUID) -> SimulationSnapsho
         peak_shortfall_cents=0,
         uncertainty_buffer_cents=policy_obj.base_buffer_cents,
         operational_buffer_cents=policy_obj.base_buffer_cents,
-        model_version="hourly-seasonal-naive-v1",
+        model_version=RUNTIME_FORECAST_MODEL,
     )
 
     dataset = session.get(DbDatasetSource, run.dataset_id)
@@ -618,13 +619,13 @@ def get_simulation_forecast(
     return ForecastResponse(
         as_of=datetime.now(timezone.utc),
         horizon_minutes=horizon_minutes,
-        model_version="hourly-seasonal-naive-v1",
+        model_version=RUNTIME_FORECAST_MODEL,
         points=points,
         summary=ForecastSummary(
             horizon_minutes=horizon_minutes,
             peak_shortfall_cents=0,
             uncertainty_buffer_cents=points[0].upper_cents - points[0].predicted_net_cents if points else 0,
             operational_buffer_cents=50000000,
-            model_version="hourly-seasonal-naive-v1",
+            model_version=RUNTIME_FORECAST_MODEL,
         ),
     )

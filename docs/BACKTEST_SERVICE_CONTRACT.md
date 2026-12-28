@@ -73,7 +73,7 @@ result = BacktestService(shared_factory).compare(request)
 wire_json = result.model_dump_json()
 ~~~
 
-The synchronous service returns ComparisonResult, with all three strategies in
+The synchronous service returns ComparisonResult, with all four strategies in
 stable order: STATIC, REACTIVE, RESERVE_JUGGLER. It does not expose an endpoint.
 
 Request requirements:
@@ -106,7 +106,7 @@ ComparisonResult records source identity/hash, start/end_exclusive, steps,
 native_interval_seconds=3600, time_basis=UNSPECIFIED, capital, seed, scenario,
 canonical policy, conditions_sha256, provider engine_version and integration SHA.
 The conditions hash covers source, window, capital, seed, policy, scenario and
-engine/protocol provenance, and is common to all three strategies. Each run has
+engine/protocol provenance, and is common to all four strategies. Each run has
 its own run_id. Results cannot contain partial/missing strategies.
 
 ## Strategy-provider protocol (proposed; complete provider still blocked on 483936c)
@@ -1397,13 +1397,16 @@ merge is performed. This section supersedes the older blocker lists above.
   been paid into cash. Early break forfeits positive accrued interest; fee
   rounding follows Member 1's percentage_cost_cents (ceiling once).
 - Real whole-position emergency bond/equity liquidation now uses the SAME hourly
-  executor before residual overdraft. Member 1's existing scalar economics
+  executor. A cash shortfall is funded in this order: overdraft up to
+  max_overdraft_cents, then early repo breaks, then bonds, then equities. The
+  overdraft comes first because one night of its interest costs far less than
+  the 0.5% repo penalty or the 2%/15% sale haircuts. Member 1's existing scalar economics
   functions provide index valuation and source 2% haircut / 15% emergency
   slippage. No guaranteed equity income or bond coupon is fabricated.
 - Liquidation permissions are explicit policy booleans, disabled by default to
   match Member 1. They are available on TreasuryPolicy and PolicyPatch.
   Complete net proceeds are credited; unused proceeds remain cash. A CLOSED
-  position cannot sell again. Only a remaining shortfall is borrowed.
+  position cannot sell again. Unused proceeds repay the overdraft the same hour.
 - InvestmentMovement records the real net sale proceeds and separate haircut.
   PositionValuation at the closing boundary records gross realized market P&L
   (market value minus basis), zero remaining market value and zero unrealized

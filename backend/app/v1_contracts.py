@@ -422,8 +422,8 @@ class FinancialMetrics(ContractModel):
 
 
 class BacktestRequest(ContractModel):
-    strategies: list[Literal["STATIC_RESERVE", "REACTIVE_RESERVE", "RESERVE_JUGGLER"]] = Field(
-        default_factory=lambda: ["STATIC_RESERVE", "REACTIVE_RESERVE", "RESERVE_JUGGLER"],
+    strategies: list[Literal["ALL_CASH", "STATIC_RESERVE", "REACTIVE_RESERVE", "RESERVE_JUGGLER"]] = Field(
+        default_factory=lambda: ["ALL_CASH", "STATIC_RESERVE", "REACTIVE_RESERVE", "RESERVE_JUGGLER"],
         min_length=1,
     )
     retain_runs: bool = False
@@ -464,7 +464,7 @@ class BacktestRequest(ContractModel):
 
 
 class StrategyResult(ContractModel):
-    strategy: Literal["STATIC_RESERVE", "REACTIVE_RESERVE", "RESERVE_JUGGLER"]
+    strategy: Literal["ALL_CASH", "STATIC_RESERVE", "REACTIVE_RESERVE", "RESERVE_JUGGLER"]
     metrics: FinancialMetrics
 
 

@@ -135,20 +135,23 @@ def test_immediate_seventeen_repo_fill_ignores_unpublished_withdrawals(runtime_s
     assert right[4].balance_cents == left[4].balance_cents-500_000_000
 
 
-@pytest.mark.parametrize('early,overdraft', [(False, True), (False, False), (True, False)])
+@pytest.mark.parametrize('early,overdraft', [(False, True), (False, False), (True, False), (True, True)])
 def test_post_fill_shortfall_uses_real_waterfall_and_reconciles(runtime_session, monkeypatch, early, overdraft):
     run, order, decision, movement, cash, value, entries = run_case(
         runtime_session, monkeypatch, delay=0, extra_cents=2_000_000_000, early=early, overdraft=overdraft)
     assert movement.principal_cents == order.amount_cents == 12_219_618_731
     reconcile(runtime_session, run, decision, cash, value, entries)
     payout = decision.decision_details_json['payout']
-    if early:
+    if early and not overdraft:
         assert any(e.entry_type == 'REPO_EARLY_REDEMPTION' for e in entries)
         assert value.tier1_principal_cents == 0
         assert sum(m.haircut_cost_cents for m in runtime_session.scalars(select(InvestmentMovement).where(
             InvestmentMovement.run_id == run.id))) == 61_098_094
         assert payout['unpaid_amount_cents'] == 0
     else:
+        # With both allowed, borrowing comes first and the repo stays whole.
+        assert not any(e.entry_type == 'REPO_EARLY_REDEMPTION' for e in entries)
+        assert value.tier1_principal_cents == movement.principal_cents
         assert runtime_session.scalar(select(LiquidityBreach).where(LiquidityBreach.run_id == run.id)) is not None
         assert (value.liabilities_cents > 0) is overdraft
         assert (payout['unpaid_amount_cents'] > 0) is not overdraft

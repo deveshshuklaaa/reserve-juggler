@@ -16,7 +16,7 @@ from app.persistence.models import (
     PortfolioValuation, PositionValuation, SimulationRun, TreasuryDecision,
 )
 from app.services.hourly_engine import execute_hourly_step
-from .contracts import EngineState, HourReceipt
+from .contracts import STRATEGIES, EngineState, HourReceipt
 from .protocol import DecisionFrame, EngineCapabilities, ExecutionFrame, HourlyRun, RunSpec
 from .service import EngineContractError, SharedEngineUnavailable, observation_digest
 
@@ -110,7 +110,7 @@ class SharedRuntimeFactory:
         if session is not None or session_factory is not None:
             self.capabilities = EngineCapabilities(
                 engine_version="hourly-runtime-1d943ee", integration_sha=RUNTIME_SHA,
-                execution_kind="SHARED", strategies=("STATIC", "REACTIVE", "RESERVE_JUGGLER"),
+                execution_kind="SHARED", strategies=STRATEGIES,
                 scenarios=("NORMAL", "HIGH_WITHDRAWAL", "LOW_DEPOSIT", "SETTLEMENT_DELAY", "LIQUIDITY_SHOCK"),
             )
             self.blocking_reasons = RUNTIME_BLOCKERS

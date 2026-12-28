@@ -45,9 +45,9 @@ def test_comparison_projection_maps_frontend_names_without_hiding_accounting(sou
         assert projected.accounting.liquidation_losses_cents == raw.liquidation_losses_cents
         assert projected.accounting.borrowing_outstanding_cents == raw.borrowing_outstanding_cents
         assert projected.model_evaluation is None
-    assert report.results[1].metrics.net_benefit_cents < 0
-    assert report.results[2].metrics.unpaid_cents == 25  # unpaid customer payouts, NOT 400 cents of debt
-    assert report.results[2].accounting.borrowing_outstanding_cents == 400
+    assert report.results[2].metrics.net_benefit_cents < 0
+    assert report.results[3].metrics.unpaid_cents == 25  # unpaid customer payouts, NOT 400 cents of debt
+    assert report.results[3].accounting.borrowing_outstanding_cents == 400
     assert BacktestReport.model_validate_json(report.model_dump_json()) == report
     assert all("history" not in r["accounting"] for r in report.model_dump(mode="json")["results"])
 

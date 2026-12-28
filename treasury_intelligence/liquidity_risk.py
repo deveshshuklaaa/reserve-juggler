@@ -81,6 +81,9 @@ class FourTierLiquidityRiskRequest(Contract):
     market_stress: MarketStress = Field(default_factory=MarketStress)
     available_overdraft_credit_cents: Cents = 0
     modeled_overdraft_apr_pct: NonnegativeDecimal | None = None
+    # The hourly source does not say which comes first inside an hour. The default is
+    # the cautious reading; choose deposits_first only to match an executor that nets them.
+    intrahour_order: Literal["withdrawals_first", "deposits_first"] = "withdrawals_first"
 
     @model_validator(mode="after")
     def validate_inputs(self):
@@ -244,7 +247,7 @@ def _events(request, forecast, *, liquidations=()):
     add(end, 0, 0)
     for f in forecast[:request.planning_horizon_hours]:
         add(f.start_at, 1, f.predicted_withdrawals_cents)
-        add(f.start_at + timedelta(hours=1), 0, f.predicted_deposits_cents)
+        add(f.start_at + timedelta(hours=request.intrahour_order == "withdrawals_first"), 0, f.predicted_deposits_cents)
     for obligation in request.obligations:
         if not obligation.already_in_forecast:
             add(obligation.due_at, 2, obligation.amount_cents)
@@ -442,7 +445,9 @@ def _calculate(request):
         funding_gap_after_modeled_overdraft_cents=after_shortfall - draw,
         policy_violations=tuple(violations), path_before_liquidation=before, path_after_liquidation=after,
         liquidations=sales, scenarios=tuple(scenarios), explanations=(
-            "Withdrawals debit at hour start; deposits credit at hour end; contractual settlements credit only at actual availability.",
+            ("Withdrawals debit at hour start; deposits credit at hour end; contractual settlements credit only at actual availability."
+             if request.intrahour_order == "withdrawals_first" else
+             "Deposits net against the same hour's withdrawals; contractual settlements credit only at actual availability."),
             f"peak_cents={peak}; reserve_basis_cents={base}; allowance_cents={allowance}; operational_cents={operational}; minimum_topup_cents={floor_topup}",
             "Forecast deposits/withdrawals drive timing; independent source-net forecasts are not rewritten or implicitly substituted.",
             "Per-point provisional uncertainty is not added; only explicit calibration OR scenario peak quantile enters reserve.",

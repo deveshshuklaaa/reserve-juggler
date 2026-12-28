@@ -1014,6 +1014,7 @@ components:
           items:
             type: string
             enum:
+            - ALL_CASH
             - STATIC_RESERVE
             - REACTIVE_RESERVE
             - RESERVE_JUGGLER
@@ -1590,6 +1591,7 @@ components:
         strategy:
           type: string
           enum:
+          - ALL_CASH
           - STATIC_RESERVE
           - REACTIVE_RESERVE
           - RESERVE_JUGGLER

@@ -67,5 +67,5 @@ function ArenaContent() {
 
 export default function StrategyArena() {
   const { snapshot, mode } = useSimulation();
-  return <div className="page-content"><div className="page-heading"><div><span className="eyebrow">Strategy comparison</span><h1>Treasury Strategy Arena</h1><p>Three approaches. The same cash flows. A measurable difference.</p></div><Badge tone="blue">{mode === 'mock' ? 'Deterministic mock backtesting' : 'Backend backtesting'}</Badge></div>{snapshot ? <ArenaContent key={snapshot.run_id} /> : <StartState />}</div>;
+  return <div className="page-content"><div className="page-heading"><div><span className="eyebrow">Strategy comparison</span><h1>Treasury Strategy Arena</h1><p>Four approaches. The same cash flows. A measurable difference.</p></div><Badge tone="blue">{mode === 'mock' ? 'Deterministic mock backtesting' : 'Backend backtesting'}</Badge></div>{snapshot ? <ArenaContent key={snapshot.run_id} /> : <StartState />}</div>;
 }

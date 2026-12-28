@@ -38,7 +38,7 @@ from app.persistence.models import (
     SimulationRun as DbSimulationRun,
     TreasuryDecision as DbTreasuryDecision,
 )
-from treasury_intelligence.hourly_forecasting import forecast_hourly_cashflows
+from treasury_intelligence.hourly_forecasting import WEEKDAY_MEAN_MODEL, forecast_hourly_cashflows
 from treasury_intelligence.liquidity_risk import (
     CalibratedForecastAllowance,
     FourTierLiquidityRiskRequest,
@@ -67,6 +67,12 @@ from treasury_intelligence.optimizer import (
     AssetRewardAssumption,
     recommend_four_tier_allocation,
 )
+from treasury_intelligence.shortfall_pricing import (
+    CALIBRATION_REFERENCE, HISTORY_HOURS, PricedReserve, price_reserve, requirement_scenarios,
+)
+
+RUNTIME_FORECAST_MODEL = WEEKDAY_MEAN_MODEL
+FALLBACK_CALIBRATION = "fallback-baseline-v1"
 
 
 def build_four_tier_policy(
@@ -499,14 +505,39 @@ def get_hourly_forecasts_from_db(
     dataset_id: str,
     as_of: datetime,
     horizon_hours: int = 4,
-    model_version: str = "hourly-seasonal-naive-v1",
+    model_version: str = RUNTIME_FORECAST_MODEL,
     publication_delay_seconds: int = 0,
 ) -> tuple[HourlyForecastPoint, ...]:
     """Retrieves strictly causal historical observations up to the information cutoff
     and evaluates forward forecasts without lookahead leakage.
     """
-    cutoff = get_information_cutoff(as_of, publication_delay_seconds)
+    history = _published_flow_history(session, dataset_id, as_of, publication_delay_seconds)
+    result = forecast_hourly_cashflows(
+        history,
+        as_of=as_of,
+        horizon_hours=horizon_hours,
+        start_at=as_of,
+        model_version=model_version,
+        publication_delay_seconds=publication_delay_seconds,
+    )
+    points: list[HourlyForecastPoint] = []
+    for p in result.points:
+        points.append(
+            HourlyForecastPoint(
+                time_basis="UNSPECIFIED",
+                start_at=p.start_at,
+                predicted_deposits_cents=p.predicted_deposits_cents,
+                predicted_withdrawals_cents=p.predicted_withdrawals_cents,
+                predicted_net_flow_cents=p.predicted_net_flow_cents,
+                supplied_uncertainty_buffer_cents=p.supplied_uncertainty_buffer_cents,
+            )
+        )
+    return tuple(points)
 
+
+def _published_flow_history(session, dataset_id, as_of, publication_delay_seconds=0):
+    """All hourly flows published by the decision time, oldest first."""
+    cutoff = get_information_cutoff(as_of, publication_delay_seconds)
     cache = session.info.get('_rj_forecast_history')
     cached = cache.get(dataset_id) if cache is not None else None
     history = cached[1] if cached is not None and cached[0] <= cutoff else []
@@ -529,27 +560,33 @@ def get_hourly_forecasts_from_db(
                 f"Causal violation: observation at {obs.timestamp} is after cutoff {cutoff}"
             )
 
-    result = forecast_hourly_cashflows(
-        history,
-        as_of=as_of,
-        horizon_hours=horizon_hours,
-        start_at=as_of,
-        model_version=model_version,
-        publication_delay_seconds=publication_delay_seconds,
-    )
-    points: list[HourlyForecastPoint] = []
-    for p in result.points:
-        points.append(
-            HourlyForecastPoint(
-                time_basis="UNSPECIFIED",
-                start_at=p.start_at,
-                predicted_deposits_cents=p.predicted_deposits_cents,
-                predicted_withdrawals_cents=p.predicted_withdrawals_cents,
-                predicted_net_flow_cents=p.predicted_net_flow_cents,
-                supplied_uncertainty_buffer_cents=p.supplied_uncertainty_buffer_cents,
-            )
-        )
-    return tuple(points)
+    return history
+
+
+def price_overnight_reserve(session, dataset_id, portfolio, policy, observation,
+                            publication_delay_seconds=0, horizon_hours=15) -> PricedReserve | None:
+    """Weigh repo yield against overdraft interest and repo breaks using past misses.
+
+    None when no market quote or too little history is published; the caller then
+    keeps the fixed-buffer fallback.
+    """
+    if observation is None:
+        return None
+    history = _published_flow_history(session, dataset_id, portfolio.as_of,
+                                      publication_delay_seconds)[-HISTORY_HOURS:]
+    if not history:
+        return None
+    flows = [(int(round(row.deposits_usd * 100)), int(round(row.withdrawals_usd * 100))) for row in history]
+    scenarios = requirement_scenarios(flows, history[0].timestamp, as_of=portfolio.as_of, horizon_hours=horizon_hours)
+    if scenarios is None:
+        return None
+    outstanding = sum(loan.outstanding_principal_cents for loan in portfolio.overdrafts)
+    return price_reserve(scenarios, cash_cents=portfolio.cash.balance_cents, floor_cents=policy.base_buffer_cents,
+        repo_apy_pct=observation.tier1_repo_rate_apy,
+        overdraft_apr_pct=observation.emergency_overdraft_penalty_apr_pct,
+        repo_break_pct=observation.tier1_early_redemption_haircut_pct,
+        overdraft_capacity_cents=max(0, policy.max_overdraft_cents - outstanding) if policy.allow_overdraft else 0,
+        early_redemption_allowed=policy.allow_early_repo_redemption, holding_hours=horizon_hours)
 
 
 def evaluate_liquidity_risk(
@@ -576,7 +613,7 @@ def evaluate_liquidity_risk(
             time_basis=portfolio.time_basis,
             amount_cents=policy.base_buffer_cents,
             confidence=Decimal("0.95"),
-            calibration_reference="fallback-baseline-v1",
+            calibration_reference=FALLBACK_CALIBRATION,
             calibrated_through=cutoff,
         )
 
@@ -634,8 +671,14 @@ def recommend_four_tier_allocation_decision(
     horizon_hours: int = 15,
     risk_aversion: Decimal | str = "1",
     publication_delay_seconds: int = 0,
+    priced_reserve: PricedReserve | None = None,
 ) -> AllocationOptimizerResult:
-    """Invokes canonical Member 1 recommend_four_tier_allocation with validated inputs."""
+    """Invokes canonical Member 1 recommend_four_tier_allocation with validated inputs.
+
+    A priced reserve sets the uncertainty allowance and the repo-break probability.
+    The reserve never drops below the forecast's own funding need plus the policy
+    buffer, so the overdraft only ever absorbs forecast misses, not planned gaps.
+    """
     cutoff = get_information_cutoff(portfolio.as_of, publication_delay_seconds)
     if observation is not None and observation.timestamp > cutoff:
         raise ValueError("Market observation is after the publication cutoff")
@@ -647,12 +690,14 @@ def recommend_four_tier_allocation_decision(
             f"Calibration artifact dated {calibrated_allowance.calibrated_through} "
             f"is after information cutoff {cutoff} (lookahead breach)"
         )
-    if calibrated_allowance is None:
+    if calibrated_allowance is not None and priced_reserve is not None:
+        raise ValueError("Supply a calibrated allowance or a priced reserve, not both")
+    if calibrated_allowance is None and priced_reserve is None:
         calibrated_allowance = CalibratedForecastAllowance(
             time_basis=portfolio.time_basis,
             amount_cents=policy.base_buffer_cents,
             confidence=Decimal("0.95"),
-            calibration_reference="fallback-baseline-v1",
+            calibration_reference=FALLBACK_CALIBRATION,
             calibrated_through=cutoff,
         )
 
@@ -684,6 +729,20 @@ def recommend_four_tier_allocation_decision(
         if p.status == "LOCKED" and p.scheduled_maturity_at <= portfolio.as_of + timedelta(hours=len(forecast_tuple))
     )
 
+    if priced_reserve is not None:
+        # Same netting as the hourly executor, which credits deposits before payouts.
+        need = peak = 0
+        for point in forecast_tuple[:horizon_hours]:
+            need += point.predicted_withdrawals_cents - point.predicted_deposits_cents
+            peak = max(peak, need)
+        calibrated_allowance = CalibratedForecastAllowance(
+            time_basis=portfolio.time_basis,
+            amount_cents=max(0, priced_reserve.reserve_cents - peak - policy.base_buffer_cents),
+            confidence=priced_reserve.coverage,
+            calibration_reference=CALIBRATION_REFERENCE,
+            calibrated_through=cutoff,
+        )
+
     liquidity_req = FourTierLiquidityRiskRequest(
         portfolio=portfolio,
         policy=policy,
@@ -691,6 +750,8 @@ def recommend_four_tier_allocation_decision(
         planning_horizon_hours=horizon_hours,
         uncertainty_mode="calibrated_allowance",
         calibrated_allowance=calibrated_allowance,
+        confidence=calibrated_allowance.confidence,
+        intrahour_order="deposits_first" if priced_reserve is not None else "withdrawals_first",
         repo_settlements=repo_settlements,
     )
 
@@ -704,7 +765,8 @@ def recommend_four_tier_allocation_decision(
         AssetRewardAssumption(
             tier=1,
             stress_loss_pct=Decimal("0"),
-            forced_liquidation_probability=Decimal("0"),
+            forced_liquidation_probability=(priced_reserve.repo_break_probability
+                                            if priced_reserve is not None else Decimal("0")),
             liquidation_haircut_pct=t1_haircut,
             usd_per_index_point_per_unit=None,
         ),
