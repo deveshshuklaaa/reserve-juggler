@@ -4,6 +4,8 @@ import { useSimulation } from '../context/SimulationContext';
 import { parseCashflowCsv, parseCsvRecords } from '../utils/cashflowCsv';
 import { ORGANIZER_HEADERS, parseOrganizerCsv } from '../utils/organizerCsv';
 import { exportCsv, money } from '../utils/format';
+import { parseFunding } from '../utils/funding';
+import FundingFields from './FundingFields';
 import { Alert, Button } from './ui';
 import './CashflowImport.css';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -89,7 +91,7 @@ export default function CashflowImport() {
 
   const launch = async () => {
     setError('');
-    try { const result = await sim.importCashflows(preview); if (!result) setError('The simulation could not start. Review the backend error below and retry.'); else if (pathname === '/') navigate('/command-center'); }
+    try { const result = await sim.importCashflows(preview, parseFunding(sim.amounts)); if (!result) setError('The simulation could not start. Review the backend error below and retry.'); else if (pathname === '/') navigate('/command-center'); }
     catch (failure) { setError(failure.message); }
   };
   const organizer = preview?.format === 'organizer';
@@ -108,7 +110,8 @@ export default function CashflowImport() {
         <div className="cashflow-summary"><div><span>OBSERVATIONS</span><strong>{preview.rows.length.toLocaleString('en-IN')}</strong></div><div><span>INTERVAL</span><strong>{preview.interval_minutes} min</strong></div><div><span>TIME BASIS</span><strong>{organizer ? 'Unspecified' : 'UTC'}</strong></div>{!organizer && <><div><span>TOTAL INFLOW</span><strong>{money(preview.total_inflow_cents, true)}</strong></div><div><span>TOTAL OUTFLOW</span><strong>{money(preview.total_outflow_cents, true)}</strong></div></>}</div>
         <p className="cashflow-range">{preview.start_time} → {preview.end_time}{!organizer && ' · UTC'}</p>
         <div className="table-scroll"><table><caption>First {Math.min(5, preview.rows.length)} observations · {organizer ? 'source rupee values' : 'formatted rupee values'}</caption><thead><tr><th>Timestamp</th><th className="numeric">{organizer ? 'Deposits' : 'Inflow'}</th><th className="numeric">{organizer ? 'Withdrawals' : 'Outflow'}</th>{organizer && <th className="numeric">Source net flow</th>}</tr></thead><tbody>{preview.rows.slice(0, 5).map((row) => <tr key={row.timestamp}><td>{row.timestamp}</td><td className="numeric">{organizer ? row.deposits_inr : money(row.inflow_cents)}</td><td className="numeric">{organizer ? row.withdrawals_inr : money(row.outflow_cents)}</td>{organizer && <td className="numeric">{row.net_flow_inr}</td>}</tr>)}</tbody></table></div>
-        {organizer ? <><Alert>All market fields and source timestamps are preserved. {sim.mode === 'real' ? 'Start imports this dataset to the backend and creates a simulation with ₹2 crore opening cash. Each step processes one hourly observation.' : 'Switch to live mode to run this dataset.'}</Alert>{preview.reconciliation_warnings?.length > 0 && <Alert>{preview.reconciliation_warnings.length} source net-flow differences found. Values are preserved. {preview.reconciliation_warnings[0].message}</Alert>}</> : <Alert>Local mock replay uses these cash flows with ₹2 crore checking and ₹60 lakh opening vault principal. Hourly rows post at their recorded time; intervening 15-minute steps have zero flow. Forecasts use observed history.</Alert>}
+        {organizer ? <><Alert>All market fields and source timestamps are preserved. {sim.mode === 'real' ? 'Start imports this dataset to the backend and starts from the opening cash and overdraft limit below. Each step processes one hourly observation.' : 'Switch to live mode to run this dataset.'}</Alert>{preview.reconciliation_warnings?.length > 0 && <Alert>{preview.reconciliation_warnings.length} source net-flow differences found. Values are preserved. {preview.reconciliation_warnings[0].message}</Alert>}</> : <Alert>Local mock replay uses these cash flows with the opening cash and overdraft limit below, plus ₹60 lakh already in the vault. Hourly rows post at their recorded time; intervening 15-minute steps have zero flow. Forecasts use observed history.</Alert>}
+        <div className="form-grid cashflow-funding"><FundingFields value={sim.amounts} onChange={sim.setAmounts} disabled={sim.busy} /></div>
       </div>}
       <footer className="cashflow-actions"><p>{sim.mode === 'real' ? 'Your CSV is sent to the connected backend only when you start. Live simulation requires the 16-column treasury format.' : 'Files stay on this device. Local replay uses the frontend mock engine.'}</p><Button variant="primary" disabled={!preview || reading || sim.busy || (organizer ? sim.mode !== 'real' : sim.mode !== 'mock')} busy={sim.busy} onClick={launch}>Start CSV simulation</Button></footer>
     </section>
