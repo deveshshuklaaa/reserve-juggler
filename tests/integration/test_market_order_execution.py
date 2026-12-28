@@ -136,7 +136,7 @@ def test_shared_hourly_engine_posts_recommendation_and_partial_sale(session, mar
     recommendations = [order(run, row, "BUY_" + instrument, quantity="3", fee=3)]
     def recommend(*args, **kwargs):
         return SimpleNamespace(decision=SimpleNamespace(
-            targets=SimpleNamespace(tier0_target_cents=0), orders=tuple(recommendations)), summary_action="REBALANCE")
+            targets=SimpleNamespace(tier0_target_cents=0), reserve=SimpleNamespace(required_reserve_cents=0), orders=tuple(recommendations)), summary_action="REBALANCE")
     monkeypatch.setattr(hourly_engine, "recommend_four_tier_allocation_decision", recommend)
     first = hourly_engine.execute_hourly_step(session, run.id, 0)
     decision = session.scalar(select(TreasuryDecision).where(TreasuryDecision.run_id == run.id, TreasuryDecision.step == 1))

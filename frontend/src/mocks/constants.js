@@ -5,11 +5,12 @@ export const SCENARIOS = [
   { id: 'SETTLEMENT_DELAY', name: 'Settlement delay', detail: 'Defer incoming settlement receipts.', icon: 'clock' },
   { id: 'LIQUIDITY_SHOCK', name: 'Liquidity shock', detail: 'Inject a concentrated unexpected outflow.', icon: 'shock' },
 ];
+// `liveDescription` is what the real engine does where that differs from the preview.
 export const STRATEGIES = [
   { id: 'ALL_CASH', name: 'All cash', color: '#c08a3e', description: 'Never invests. Any strategy that finishes below this one is losing money by investing.' },
-  { id: 'STATIC', name: 'Static reserve', color: '#99a4b4', description: 'Maintains a fixed ₹1.4 crore cash reserve.' },
-  { id: 'REACTIVE', name: 'Reactive reserve', color: '#4c9185', description: 'Responds to the most recent net outflow.' },
-  { id: 'RESERVE_JUGGLER', name: 'Reserve Juggler', color: '#0071e3', description: 'Uses a mock forecast buffer and vault constraints.' },
+  { id: 'STATIC', name: 'Static reserve', color: '#99a4b4', description: 'Maintains a fixed ₹1.4 crore cash reserve.', liveDescription: 'Always keeps the same ₹5 lakh in cash.' },
+  { id: 'REACTIVE', name: 'Reactive reserve', color: '#4c9185', description: 'Responds to the most recent net outflow.', liveDescription: 'Keeps enough for a repeat of the busiest hour in the last day.' },
+  { id: 'RESERVE_JUGGLER', name: 'Reserve Juggler', color: '#0071e3', description: 'Uses a mock forecast buffer and vault constraints.', liveDescription: 'Uses the shared hourly forecast and portfolio policy.' },
 ];
 export const DEFAULT_POLICY = Object.freeze({ risk_percentile: 95, operational_buffer_cents: 50000000,
   min_sweep_cents: 50000000, vault_rate_bps: 500, early_redemption_penalty_bps: 50,

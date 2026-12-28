@@ -56,6 +56,7 @@ from app.v1_contracts import (
     HistoryResponse,
     PolicyPatch,
     RunCreated,
+    RunHistoryPoint,
     ScenarioApplied,
     ScenarioRequest,
     SimulationSnapshot,
@@ -394,7 +395,7 @@ def get_simulation_snapshot(session: Session, run_id: UUID) -> SimulationSnapsho
     forecast_sum = ForecastSummary(
         horizon_minutes=240,
         peak_shortfall_cents=0,
-        uncertainty_buffer_cents=policy_obj.base_buffer_cents,
+        uncertainty_buffer_cents=(latest_dec.uncertainty_cents or 0) if latest_dec is not None else 0,
         operational_buffer_cents=policy_obj.base_buffer_cents,
         model_version=RUNTIME_FORECAST_MODEL,
     )
@@ -510,9 +511,32 @@ def get_simulation_history(
     if run is None:
         raise KeyError(f"Simulation run {run_id} not found")
 
-    # In single snapshot or valuations
-    current_snap = get_simulation_snapshot(session, run_id)
-    return HistoryResponse(items=[current_snap])
+    hour = timedelta(hours=1)
+    valuations = session.scalars(select(DbPortfolioValuation).where(
+        DbPortfolioValuation.run_id == run.id,
+    ).order_by(DbPortfolioValuation.valued_at.desc()).limit(limit)).all()[::-1]
+    decisions = {d.step: d for d in session.scalars(select(DbTreasuryDecision).where(
+        DbTreasuryDecision.run_id == run.id, DbTreasuryDecision.step > run.current_step - limit))}
+    credits = session.execute(select(DbInvestmentMovement.occurred_at, DbInvestmentMovement.interest_cents).where(
+        DbInvestmentMovement.run_id == run.id, DbInvestmentMovement.tier == 1,
+        DbInvestmentMovement.interest_cents > 0).order_by(DbInvestmentMovement.occurred_at)).all()
+    items, realized, next_credit = [], 0, 0
+    for valuation in valuations:
+        while next_credit < len(credits) and credits[next_credit].occurred_at < valuation.valued_at:
+            realized += credits[next_credit].interest_cents
+            next_credit += 1
+        step = (valuation.valued_at - run.source_start_timestamp) // hour
+        decision = decisions.get(step)
+        payout = (decision.decision_details_json or {}).get("payout", {}) if decision else {}
+        inflow = (decision.expected_inflow_cents or 0) if decision else 0
+        paid = payout.get("executed_amount_cents", 0)
+        items.append(RunHistoryPoint(
+            step=step, timestamp=valuation.valued_at.isoformat(), checking_cents=valuation.tier0_cash_cents,
+            vault_locked_cents=valuation.tier1_principal_cents,
+            required_reserve_cents=decision.required_reserve_cents if decision else None,
+            inflow_cents=inflow, outflow_cents=paid, net_flow_cents=inflow - paid,
+            realized_interest_cents=realized))
+    return HistoryResponse(items=items)
 
 
 def get_simulation_decisions(
@@ -529,9 +553,9 @@ def get_simulation_decisions(
         session.scalars(
             select(DbTreasuryDecision).where(
                 DbTreasuryDecision.run_id == run.id
-            ).order_by(DbTreasuryDecision.step.asc()).limit(limit)
+            ).order_by(DbTreasuryDecision.step.desc()).limit(limit)
         )
-    )
+    )[::-1]
     items = []
     for d in db_decisions:
         details = d.decision_details_json or {}
@@ -563,9 +587,9 @@ def get_simulation_transactions(
         session.scalars(
             select(DbLedgerEntry).where(
                 DbLedgerEntry.run_id == run.id
-            ).order_by(DbLedgerEntry.step.asc()).limit(limit)
+            ).order_by(DbLedgerEntry.step.desc()).limit(limit)
         )
-    )
+    )[::-1]
     items = []
     for l in db_ledgers:
         if "INFLOW" in l.entry_type or "DEPOSIT" in l.entry_type:
@@ -608,7 +632,7 @@ def get_simulation_forecast(
     horizon_hours = max(1, horizon_minutes // 60)
     db_forecasts = get_hourly_forecasts_from_db(
         session, run.dataset_id, step_timestamp, horizon_hours=horizon_hours,
-        publication_delay_seconds=(run.policy_json or {}).get("publication_delay_seconds", 0),
+        publication_delay_seconds=(run.policy_json or {}).get("publication_delay_seconds", 0), run=run,
     )
 
     points = []
@@ -616,6 +640,7 @@ def get_simulation_forecast(
         points.append(
             ForecastPoint(
                 timestamp=datetime.now(timezone.utc),
+                source_timestamp=(f.start_at + timedelta(hours=1)).isoformat(),
                 predicted_inflow_cents=f.predicted_deposits_cents,
                 predicted_outflow_cents=f.predicted_withdrawals_cents,
                 predicted_net_cents=f.predicted_net_flow_cents,
@@ -633,7 +658,7 @@ def get_simulation_forecast(
             horizon_minutes=horizon_minutes,
             peak_shortfall_cents=0,
             uncertainty_buffer_cents=points[0].upper_cents - points[0].predicted_net_cents if points else 0,
-            operational_buffer_cents=50000000,
+            operational_buffer_cents=build_four_tier_policy(run.policy_json or {}).base_buffer_cents,
             model_version=RUNTIME_FORECAST_MODEL,
         ),
     )

@@ -1,13 +1,16 @@
 """Stress events must use their settings, end on time and never lose customer money."""
 import pytest
+from datetime import datetime, timedelta
+
 from sqlalchemy import select
 
 from test_four_tier_runtime import dataset, pg_engine, pg_url, session
-from app.persistence.models import LedgerEntry, SimulationRun
+from app.persistence.models import LedgerEntry, SimulationRun, TreasuryDecision
 from app.services.run_service import (
     advance_simulation_run, apply_simulation_scenario, create_simulation_run,
-    get_simulation_snapshot, update_simulation_policy,
+    get_simulation_decisions, get_simulation_forecast, get_simulation_history, get_simulation_snapshot, update_simulation_policy,
 )
+from app.services.treasury_adapter import forecast_history_scope, published_flow_history
 from app.v1_contracts import AdvanceRequest, CreateRunRequest, PolicyPatch, ScenarioRequest
 
 
@@ -98,6 +101,79 @@ def test_policy_settings_offered_in_the_app_change_the_run(session):
     usual = after_sweep()
     assert usual.vault_locked_cents > 0
     bigger = after_sweep(operational_buffer_cents=1_050_000_000)
-    assert bigger.required_reserve_cents >= usual.required_reserve_cents + 1_000_000_000
+    assert bigger.required_reserve_cents == usual.required_reserve_cents + 1_000_000_000
     assert after_sweep(minimum_sweep_cents=200_000_000_000).vault_locked_cents == 0
     assert not after_sweep(early_redemption_allowed=False).four_tier.tier1.early_redemption_allowed
+
+
+def test_strategies_learn_from_stress_only_after_it_happens(session):
+    run_id = new_run(session)
+    run = session.get(SimulationRun, run_id)
+    stress(session, run_id, "HIGH_WITHDRAWAL", 3, duration_steps=2, multiplier_bps=30000)
+    stress(session, run_id, "SETTLEMENT_DELAY", 5, duration_steps=1, delay_steps=2, fraction_bps=5000)
+
+    def seen(current=None):
+        at = run.source_start_timestamp + timedelta(hours=run.current_step)
+        return [(int(row.deposits_usd * 100), int(row.withdrawals_usd * 100))
+                for row in published_flow_history(session, run.dataset_id, at, 0, current)]
+
+    flows(session, run_id, 2)
+    assert seen(run) == seen()  # the events are scheduled, but nothing may reveal them yet
+    paid = flows(session, run_id, 8)
+    original, learned = seen(), seen(run)
+    assert learned == [tuple(paid[step]) for step in range(1, 9)]
+    assert [new[1] / old[1] for old, new in zip(original, learned)] == [1, 1, 3, 3, 1, 1, 1, 1]
+    with forecast_history_scope(session):  # asked hour by hour, as the engine does
+        for step in range(1, 9):
+            run.current_step = step
+            assert seen(run) == learned[:step]
+
+
+@pytest.mark.parametrize("strategy", ["REACTIVE", "RESERVE_JUGGLER"])
+def test_reserve_rises_after_a_spike(session, strategy):
+    def reserve(**spike):
+        run_id = new_run(session, start_time="2026-01-01T00:00:00Z")
+        run = session.get(SimulationRun, run_id)
+        run.policy_json = {**(run.policy_json or {}), "strategy": strategy}
+        if spike:
+            stress(session, run_id, "HIGH_WITHDRAWAL", 9, **spike)
+        advance_simulation_run(session, run_id, AdvanceRequest(expected_step=0, steps=42))
+        return session.scalar(select(TreasuryDecision.required_reserve_cents).where(
+            TreasuryDecision.run_id == run_id, TreasuryDecision.step == 34))
+
+    assert reserve(duration_steps=24, multiplier_bps=50000) > reserve()
+
+
+def test_reported_reserve_is_what_is_needed_not_the_cash_on_hand(session):
+    run_id = new_run(session, start_time="2026-01-01T00:00:00Z")
+    flows(session, run_id, 40)
+    for point in get_simulation_history(session, run_id).items[2:]:
+        assert 0 < point.required_reserve_cents < 5_000_000_000  # out of 100 billion paise of opening cash
+
+
+def test_history_has_one_point_for_every_hour(session):
+    run_id = new_run(session, start_time="2026-01-01T00:00:00Z")
+    stress(session, run_id, "HIGH_WITHDRAWAL", 5, duration_steps=2, multiplier_bps=30000)
+    paid = flows(session, run_id, 40)
+    items = get_simulation_history(session, run_id).items
+    assert [point.step for point in items] == list(range(41))
+    start = session.get(SimulationRun, run_id).source_start_timestamp
+    assert [point.timestamp for point in items] == [(start + timedelta(hours=step)).isoformat() for step in range(41)]
+    assert items[0].required_reserve_cents is None and items[0].checking_cents == 100_000_000_000
+    assert [[point.inflow_cents, point.outflow_cents] for point in items[1:]] == list(paid.values())
+    now = get_simulation_snapshot(session, run_id)
+    assert (items[-1].checking_cents, items[-1].required_reserve_cents) == (now.checking_cents, now.required_reserve_cents)
+    interest = [point.realized_interest_cents for point in items]
+    assert interest == sorted(interest) and interest[0] == 0
+    assert interest[-1] == now.four_tier.tier1.realized_interest_cents > 0
+    assert get_simulation_history(session, run_id, limit=5).items == items[-5:]
+    first_forecast = datetime.fromisoformat(get_simulation_forecast(session, run_id).points[0].source_timestamp)
+    assert first_forecast == datetime.fromisoformat(items[-1].timestamp) + timedelta(hours=1)
+
+
+def test_decision_list_keeps_the_newest(session):
+    run_id = new_run(session)
+    flows(session, run_id, 6)
+    everything = get_simulation_decisions(session, run_id).items
+    assert len(everything) == 6
+    assert get_simulation_decisions(session, run_id, limit=2).items == everything[-2:]

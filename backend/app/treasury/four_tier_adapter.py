@@ -33,6 +33,7 @@ from app.persistence.models import (
     SimulationRun as DbSimulationRun,
     TreasuryDecision as DbTreasuryDecision,
 )
+from app.services.treasury_adapter import FALLBACK_ALLOWANCE_CENTS
 from treasury_intelligence.hourly_forecasting import forecast_hourly_cashflows
 from treasury_intelligence.liquidity_risk import (
     CalibratedForecastAllowance,
@@ -473,7 +474,7 @@ def evaluate_liquidity_risk(
         uncertainty_mode="calibrated_allowance",
         calibrated_allowance=CalibratedForecastAllowance(
             time_basis=portfolio.time_basis,
-            amount_cents=policy.base_buffer_cents,
+            amount_cents=FALLBACK_ALLOWANCE_CENTS,
             confidence=Decimal("0.95"),
             calibration_reference="calibrated-baseline",
             calibrated_through=portfolio.as_of,

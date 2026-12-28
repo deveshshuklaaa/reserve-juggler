@@ -728,9 +728,16 @@ def check_history(smoke: Smoke, name: str, args, base: str, created: dict) -> No
         fail(describe(status, data, raw))
     detect_mock_fixture(data, "history", smoke)
     items = require_items_envelope(data, "history")
-    smoke.note(f"history returned {len(items)} snapshot item(s)")
+    smoke.note(f"history returned {len(items)} hourly point(s)")
+    if not items:
+        fail("history must include at least the opening position")
     for index, item in enumerate(items):
-        require_snapshot(item, f"history.items[{index}]")
+        context = f"history.items[{index}]"
+        if not isinstance(item, dict) or item.get("step") != items[0].get("step") + index:
+            fail(f"{context}: steps must be consecutive hours, oldest first")
+        for key in ("checking_cents", "inflow_cents", "outflow_cents", "realized_interest_cents"):
+            if not nonneg_cents(item.get(key)):
+                fail(f"{context}: {key} must be a nonnegative integer cent value")
 
 
 def check_forecast(smoke: Smoke, name: str, args, base: str, created: dict) -> None:
