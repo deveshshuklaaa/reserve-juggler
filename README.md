@@ -192,7 +192,7 @@ cd frontend && cp .env.example .env.local && npm ci && npm run dev
 cd frontend && npm test
 ```
 
-The backend suite needs a database named `reserve_juggler_m2_test`. It creates its own temporary copy next to it and removes that copy afterwards:
+The backend suite needs scikit-learn (`pip install scikit-learn`) and a database named `reserve_juggler_m2_test`. It creates its own temporary copy next to it and removes that copy afterwards:
 
 ```bash
 BACKTEST_TEST_DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/reserve_juggler_m2_test python tests/backtesting/run_postgres_suite.py -q
