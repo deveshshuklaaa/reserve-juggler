@@ -40,8 +40,8 @@ export default function TreasuryDashboard() {
   const chartData = useMemo(() => sim.history.slice(-windowHours * (sim.mode === 'real' ? 1 : 4) - 1), [sim.history, windowHours]);
   const forecastData = useMemo(() => [
     ...sim.history.slice(-8).map((p) => ({ timestamp: p.timestamp, actual: p.net_flow_cents })),
-    ...(sim.forecast?.points ?? []).slice(0, horizon / 15).map((p) => ({ timestamp: p.timestamp, predicted: p.predicted_net_cents, band: [p.lower_cents, p.upper_cents] })),
-  ], [sim.history, sim.forecast, horizon]);
+    ...(sim.forecast?.points ?? []).slice(0, Math.max(1, horizon / (sim.mode === 'real' ? 60 : 15))).map((p) => ({ timestamp: p.timestamp, predicted: p.predicted_net_cents, band: [p.lower_cents, p.upper_cents] })),
+  ], [sim.history, sim.forecast, sim.mode, horizon]);
   const exportReport = () => exportCsv('reserve-juggler-snapshot.csv', ['source', 'run_id', 'seed', 'step', 'timestamp_utc', 'checking_cents', 'vault_locked_cents', 'vault_redeemable_cents', 'reserve_cents', 'realized_interest_cents', 'net_benefit_cents'], [[sim.mode, snapshot.run_id, snapshot.seed, snapshot.step, snapshot.timestamp, snapshot.checking_cents, snapshot.vault_locked_cents, snapshot.vault_redeemable_cents, snapshot.required_reserve_cents, snapshot.realized_interest_cents, snapshot.net_benefit_cents]]);
   return <div className="page-content command-workspace">
     <div className="page-heading"><div><span className="eyebrow">Monitor your treasury</span><h1>Treasury Command Center<span className="heading-period">.</span></h1><p>{snapshot ? 'Review cash, reserves, and the latest simulation results.' : 'Choose your data to begin monitoring liquidity.'}</p></div>{snapshot && <Button variant="quiet" onClick={exportReport}><ArrowDownToLine size={15} />Export snapshot</Button>}</div>
@@ -70,7 +70,7 @@ export default function TreasuryDashboard() {
           <div className="chart-legend">{(chartView === 'flows' ? [['#0071e3', 'Inflow'], ['#9b9ba1', 'Outflow'], ['#bfc0c6', 'Net flow']] : chartView === 'reserve' ? [['#0071e3', 'Checking'], ['#c68b41', 'Reserve']] : [['#4c9185', 'Realized yield']]).map(([color, label]) => <span key={label}><i style={{ background: color }} />{label}</span>)}</div>
         </Panel>
         <Panel title="Cash-flow outlook" subtitle={`${sim.forecast?.method ?? 'Unavailable'} · Forecast as of ${utc(sim.forecast?.as_of)} UTC (API report time)`} action={<select className="compact-select" aria-label="Forecast horizon" value={horizon} onChange={(e) => setHorizon(Number(e.target.value))}><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>60 minutes</option><option value={1440}>24 hours</option></select>}>
-          {!sim.forecast?.points?.length ? <Empty title="Forecast not available yet" /> : <TimeChart data={forecastData} forecast currentTime={snapshot.timestamp} height={205} series={[{ key: 'actual', name: 'Actual net flow', color: '#9da8b8' }, { key: 'predicted', name: 'Forecast net flow', color: '#0071e3', dashed: true }]} summary="Solid: observed net cash flow. Dashed: mock future net flow. Shaded: heuristic uncertainty interval, not a calibrated probability guarantee." />}
+          {!sim.forecast?.points?.length ? <Empty title="Forecast not available yet" /> : <TimeChart data={forecastData} forecast currentTime={sim.mode === 'real' ? snapshot.source_timestamp : snapshot.timestamp} height={205} series={[{ key: 'actual', name: 'Actual net flow', color: '#9da8b8' }, { key: 'predicted', name: 'Forecast net flow', color: '#0071e3', dashed: true }]} summary="Solid: observed net cash flow. Dashed: forecast net flow. Shaded: heuristic uncertainty interval, not a calibrated probability guarantee." />}
         </Panel>
       </div><div className="dashboard-aside"><DecisionCard snapshot={snapshot} /></div></div>
       </div>}</section>

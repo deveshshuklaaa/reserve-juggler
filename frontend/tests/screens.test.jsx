@@ -252,6 +252,12 @@ describe('three-screen frontend workflow', () => {
     await screen.findByText(/Active buffer: ₹6/);
     expect(spy).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ operational_buffer_cents: 60000000 }), expect.any(Object));
   });
+  it('describes what each strategy really does in live mode', async () => {
+    const { user } = renderApp({ ...createMockApi({ latency: 0 }), mode: 'real' });
+    await start(user); await user.click(screen.getByRole('link', { name: 'Strategy Arena' }));
+    expect(await screen.findByText('Always keeps the same ₹5 lakh in cash.')).toBeInTheDocument();
+    expect(screen.queryByText(/₹1\.4 crore/)).not.toBeInTheDocument();
+  });
   it('shows network errors and never substitutes demo success in real mode', async () => {
     const api = { ...createMockApi({ latency: 0 }), mode: 'real', health: vi.fn().mockRejectedValue(new Error('Backend unavailable')) };
     const { user } = renderApp(api);

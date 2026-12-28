@@ -100,3 +100,18 @@ describe('live policy settings', () => {
       operational_buffer_cents: 5, minimum_sweep_cents: 9, early_redemption_allowed: true });
   });
 });
+
+describe('live history and activity', () => {
+  it('asks for the whole recent history and lists the newest activity first', async () => {
+    const reply = (items) => new Response(JSON.stringify({ items }));
+    const fetchMock = vi.fn(async (url) => reply(url.includes('/history') ? [{ step: 0 }, { step: 1 }]
+      : url.includes('/decisions') ? [{ action: 'HOLD' }, { action: 'SWEEP' }]
+        : [{ transaction_id: 'old', source: 'A' }, { transaction_id: 'new', source: 'B' }]));
+    vi.stubGlobal('fetch', fetchMock);
+    const api = createRealApi();
+    expect((await api.getHistory('id')).items.map((item) => item.step)).toEqual([0, 1]);
+    expect(fetchMock.mock.calls[0][0]).toContain('/history?limit=1000');
+    expect((await api.getDecisions('id')).items[0].action).toBe('SWEEP');
+    expect((await api.getTransactions('id')).items[0].id).toBe('new');
+  });
+});

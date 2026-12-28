@@ -223,22 +223,22 @@ export function createRealApi(baseUrl = '') {
       const data = await get(path(id, 'policy'), { ...options, method: 'PATCH', body: payload });
       return normalizePolicy(data);
     },
-    getHistory: async (id, options) => {
-      const data = await get(path(id, 'history'), options);
-      if (Array.isArray(data?.items)) {
-        for (const item of data.items) {
-          if (item?.policy) item.policy = normalizePolicy(item.policy);
-        }
-      }
-      return validateItems(data);
+    getHistory: async (id, options) => validateItems(await get(`${path(id, 'history')}?limit=1000`, options)),
+    getForecast: async (id, horizon, options) => {
+      const data = validateForecast(await get(`${path(id, 'forecast')}?horizon_minutes=${horizon}`, options));
+      // Chart forecasts on the same source clock as the history beside them.
+      return data?.points ? { ...data, points: data.points.map((point) => ({ ...point, timestamp: point.source_timestamp ?? point.timestamp })) } : data;
     },
-    getForecast: async (id, horizon, options) => validateForecast(await get(`${path(id, 'forecast')}?horizon_minutes=${horizon}`, options)),
-    getDecisions: async (id, options) => validateItems(await get(path(id, 'decisions'), options)),
+    // The screens list the newest first; the backend sends the oldest first.
+    getDecisions: async (id, options) => {
+      const data = validateItems(await get(path(id, 'decisions'), options));
+      return { ...data, items: data.items.slice().reverse() };
+    },
     getTransactions: async (id, options) => {
       const data = validateItems(await get(path(id, 'transactions'), options));
       const debits = new Set(['OVERNIGHT_REPO_SWEEP_DEBIT', 'OVERDRAFT_REPAYMENT',
         'OVERDRAFT_FINANCING_PAYMENT', 'MARKET_PURCHASE_DEBIT', 'MARKET_TRANSACTION_FEE']);
-      return { ...data, items: data.items.map(tx => ({ ...tx, id: tx.transaction_id ?? tx.id,
+      return { ...data, items: data.items.slice().reverse().map(tx => ({ ...tx, id: tx.transaction_id ?? tx.id,
         direction: debits.has(tx.source) ? 'OUTFLOW' : tx.direction })) };
     },
     runBacktest: async (id, body, options) => {
