@@ -129,7 +129,7 @@ def summarize_receipts(initial: EngineState, receipts) -> AccountingMetrics:
         "customer_cash_delta_cents", "reserve_breaches", "emergency_events", "failed_payouts",
         "unpaid_payouts_cents", "unpaid_charge_cents", "sweeps")}
     history, seen = [], set()
-    invested_total = 0
+    invested_total = customer_total = peak_need = 0
     previous = initial
     for raw in receipts:
         receipt = HourReceipt.model_validate(raw)
@@ -142,6 +142,8 @@ def summarize_receipts(initial: EngineState, receipts) -> AccountingMetrics:
         seen.update(receipt.event_ids)
         for key in sums:
             sums[key] += getattr(receipt, key)
+        customer_total += receipt.customer_cash_delta_cents
+        peak_need = max(peak_need, receipt.closing.unpaid_outstanding_cents - customer_total)
         history.append(HistoryPoint(timestamp=receipt.timestamp, checking_cents=receipt.closing.checking_cents))
         previous = receipt.closing
         invested_total += previous.tier1_value_cents + previous.tier2_value_cents + previous.tier3_value_cents
@@ -153,6 +155,7 @@ def summarize_receipts(initial: EngineState, receipts) -> AccountingMetrics:
         penalties_cents=sums["contractual_penalties_cents"]+sums["liquidation_losses_cents"],
         borrowing_outstanding_cents=previous.borrowing_outstanding_cents,
         unpaid_outstanding_cents=previous.unpaid_outstanding_cents,
+        peak_funding_need_cents=peak_need,
         unpaid_borrowing_costs_cents=previous.unpaid_borrowing_costs_cents,
         accrued_interest_cents=previous.accrued_interest_cents-initial.accrued_interest_cents,
         unrealized_market_pnl_cents=previous.unrealized_market_pnl_cents-initial.unrealized_market_pnl_cents,

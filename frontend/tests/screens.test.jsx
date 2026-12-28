@@ -221,6 +221,17 @@ describe('three-screen frontend workflow', () => {
     expect(screen.getByText('Model evaluation not available')).toBeInTheDocument();
     expect(screen.getByText(/not measured project or ML performance/)).toBeInTheDocument();
   }, 20000);
+  it('says so when the comparison never had enough money to pay everyone', async () => {
+    const { user, api } = renderApp(); const original = api.runBacktest;
+    vi.spyOn(api, 'runBacktest').mockImplementation(async (...args) => ({ ...await original(...args), funding_shortfall: {
+      opening_cash_cents: 2000000000, overdraft_limit_cents: 5000000000, peak_need_cents: 9000000000, extra_cash_needed_cents: 2001000000 } }));
+    await start(user);
+    await user.click(screen.getByRole('link', { name: 'Strategy Arena' }));
+    await user.click(screen.getByRole('button', { name: /Run strategy comparison/ }));
+    const warning = await screen.findByText(/not enough money for any strategy to pay every customer/, {}, { timeout: 15000 });
+    expect(warning.closest('[role=alert]')).toHaveTextContent('₹2.00Cr more opening cash');
+    expect(screen.getByText(/No strategy could pay every customer/)).toBeInTheDocument();
+  }, 20000);
   it('applies validated policy fields and displays the accepted confidence', async () => {
     const { user, api } = renderApp(); const spy = vi.spyOn(api, 'updatePolicy');
     await start(user); await user.click(screen.getByRole('link', { name: 'Liquidity Shock Lab' }));

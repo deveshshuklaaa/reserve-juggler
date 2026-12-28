@@ -155,6 +155,7 @@ export function flattenBacktestMetrics(data, originalRequest = {}) {
     started_at: data.started_at,
     ended_at: data.ended_at,
     child_run_ids: data.child_run_ids ?? {},
+    funding_shortfall: data.funding_shortfall ?? null,
     model_evaluation: data.model_evaluation ?? null,
     results,
   };

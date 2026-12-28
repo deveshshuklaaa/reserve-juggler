@@ -275,6 +275,15 @@ change it. The amount owed is reported beside NAV because deposits are not booke
 as liabilities either. failed_payouts counts hours that END with anyone unpaid.
 Hours recorded before retries existed (automatic_retry=false) carry nothing over.
 
+### Not enough money for any strategy
+
+peak_funding_need_cents is the most customers had asked for, net of deposits, at any
+hour's close. It depends only on customer flows, so it is the same for every strategy.
+A comparison returns funding_shortfall when that need exceeds opening cash plus the
+overdraft limit AND every compared strategy left customers unpaid; otherwise null.
+extra_cash_needed_cents is the gap plus overdraft interest: with that much more opening
+cash, keeping it all as cash pays everyone on time. A strategy that invests may need more.
+
 When accrued income realizes, report realized interest and reduce the accrued
 stock: it is not earned twice. When a marked asset is sold, reduce its unrealized
 P&L stock and report gross realized P&L: a previously recognized gain is not earned
@@ -678,7 +687,7 @@ AccountingTotals contains exactly:
 realized_interest_cents, average_checking_cents, average_invested_cents,
 penalties_cents, borrowing_costs_cents, borrowing_outstanding_cents,
 reserve_breaches, emergency_events, failed_payouts, unpaid_payouts_cents,
-unpaid_outstanding_cents, unpaid_charge_cents, sweeps, net_benefit_cents, contractual_penalties_cents,
+unpaid_outstanding_cents, unpaid_charge_cents, peak_funding_need_cents, sweeps, net_benefit_cents, contractual_penalties_cents,
 liquidation_losses_cents, transaction_costs_cents, realized_market_pnl_cents,
 accrued_interest_cents, unrealized_market_pnl_cents,
 unpaid_borrowing_costs_cents, ending_net_asset_value_cents,

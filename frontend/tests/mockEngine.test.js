@@ -100,6 +100,14 @@ describe('deterministic mock treasury engine', () => {
     const baseline = createEngine(); advanceEngine(baseline); advanceEngine(baseline); advanceEngine(baseline);
     expect(run.history[3].inflow_cents - baseline.history[3].inflow_cents).toBe(amount); expect(run.delayed).toHaveLength(0);
   });
+  it('warns when no strategy had enough money to pay everyone', () => {
+    const { funding_shortfall: short, results } = backtest({ scenario: 'LIQUIDITY_SHOCK', days: 7, seed: 2026, parameters: { shock_cents: 10000000000 } });
+    expect(results.every((r) => r.failed_payouts > 0)).toBe(true);
+    expect(short).toMatchObject({ opening_cash_cents: 2600000000, overdraft_limit_cents: 1000000000 });
+    expect(short.peak_need_cents).toBeGreaterThan(3600000000);
+    expect(short.extra_cash_needed_cents).toBeGreaterThanOrEqual(short.peak_need_cents - 3600000000);
+    expect(backtest({ scenario: 'NORMAL', days: 7, seed: 2026 }).funding_shortfall).toBeNull();
+  });
   it('compares all four strategies on identical external demand', () => {
     const result = backtest({ scenario: 'HIGH_WITHDRAWAL', days: 7, seed: 2026 });
     expect(result.results.map((r) => r.strategy)).toEqual(['ALL_CASH', 'STATIC', 'REACTIVE', 'RESERVE_JUGGLER']);

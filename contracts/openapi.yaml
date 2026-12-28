@@ -787,6 +787,11 @@ components:
           maximum: 9007199254740991.0
           minimum: 0.0
           title: Unpaid Charge Cents
+        peak_funding_need_cents:
+          type: integer
+          maximum: 9007199254740991.0
+          minimum: 0.0
+          title: Peak Funding Need Cents
         sweeps:
           type: integer
           maximum: 9007199254740991.0
@@ -860,6 +865,7 @@ components:
       - unpaid_payouts_cents
       - unpaid_outstanding_cents
       - unpaid_charge_cents
+      - peak_funding_need_cents
       - sweeps
       - net_benefit_cents
       - contractual_penalties_cents
@@ -999,6 +1005,10 @@ components:
           type: object
           title: Child Run Ids
           default: {}
+        funding_shortfall:
+          anyOf:
+          - $ref: '#/components/schemas/FundingShortfall'
+          - type: 'null'
         execution_kind:
           type: string
           enum:
@@ -1459,6 +1469,38 @@ components:
       - unpaid_charge_cents
       - net_benefit_cents
       title: FrontendFinancialMetrics
+    FundingShortfall:
+      properties:
+        opening_cash_cents:
+          type: integer
+          maximum: 9007199254740991.0
+          minimum: 0.0
+          title: Opening Cash Cents
+        overdraft_limit_cents:
+          type: integer
+          maximum: 9007199254740991.0
+          minimum: 0.0
+          title: Overdraft Limit Cents
+        peak_need_cents:
+          type: integer
+          maximum: 9007199254740991.0
+          minimum: 0.0
+          title: Peak Need Cents
+        extra_cash_needed_cents:
+          type: integer
+          maximum: 9007199254740991.0
+          minimum: 0.0
+          title: Extra Cash Needed Cents
+      additionalProperties: false
+      type: object
+      required:
+      - opening_cash_cents
+      - overdraft_limit_cents
+      - peak_need_cents
+      - extra_cash_needed_cents
+      title: FundingShortfall
+      description: Opening cash plus the overdraft could not cover customers, whatever
+        the strategy.
     HealthStatus:
       properties:
         status:
